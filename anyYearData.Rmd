@@ -671,12 +671,13 @@ processYears <- function(fileLoc, startYear, endYear) {
 
 # Data Possessing
 ```{r}
-fileLoc <- "../531 Project Data"
-
-crashes2012to24 <- processYears(fileLoc, 2012, 2024)
+fileLoc <- "531 Project Data"
+start_year <- 2012
+end_year <- 2015
+crashes <- processYears(fileLoc, start_year, end_year)
 ```
 
 # Export
 ```{r}
-write.csv(crashes2012to24, "../531 Project Data/crashes2012to24.csv")
+write.csv(crashes, paste0("531 Project Data/crashes", start_year, "to", end_year,".csv"))
 ```
