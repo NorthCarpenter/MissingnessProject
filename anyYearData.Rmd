@@ -140,8 +140,8 @@ collapseDrugs <- function(drugs_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
     group_by(across(all_of(keys))) %>%
     summarise(
       DRUGSPEC   = collapseCodes(DRUGSPEC,   na_codes = 99),
-      DRUGMETHOD = collapseCodes(DRUGMETHOD, na_codes = c(9999, 9995, 9997)),
-      DRUGRES    = collapseCodes(DRUGRES),
+      DRUGMETHOD = collapseCodes(DRUGMETHOD, na_codes = c(99, 09, 19)), 
+      DRUGRES    = collapseCodes(DRUGRES, na_codes = c(9999, 9995, 9997)),
       .groups    = "drop"
     )
 }
