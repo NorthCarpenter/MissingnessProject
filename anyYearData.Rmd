@@ -233,7 +233,7 @@ missNA <- function(crashes_df)
   # DRINKING
   crashes_df$DRINKING[crashes_df$DRINKING %in% c(9)] <- NA
   
-  # PER_TYP
+  # INJ_SEV
   crashes_df$INJ_SEV[crashes_df$INJ_SEV %in% c(9)] <- NA
   
   # PER_TYP
