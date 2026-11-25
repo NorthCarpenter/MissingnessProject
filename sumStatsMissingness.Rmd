@@ -1,0 +1,70 @@
+---
+title: "Summary Stats"
+author: "North C"
+date: "2026-11-25"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(tidyverse)
+```
+
+# Import Data
+
+```{r}
+crashes <- read.csv("531 Project Data/crashes2023to2024.csv")
+```
+
+
+# Missingness Summary
+```{r}
+summarizeMissing <- function(crashes_df)
+{
+  # Summarises missing values for every variable in a data frame
+  # =============================================================
+  # Inputs
+  # - crashes_df: processed data frame (run after missNA so coded unknowns are NA)
+  # Outputs
+  # - data frame with one row per variable: n_missing, n_total, pct_missing,
+  #   sorted from most to least missing
+  crashes_df %>%
+    summarise(across(everything(), ~ sum(is.na(.x)))) %>%
+    pivot_longer(everything(), names_to = "variable", values_to = "n_missing") %>%
+    mutate(
+      n_total     = nrow(crashes_df),
+      pct_missing = round(100 * n_missing / n_total, 2)
+    ) %>%
+    arrange(desc(pct_missing))
+}
+
+
+plotMissing <- function(miss_df, drop_complete = FALSE)
+{
+  # Bar chart of percent missing by variable
+  # =========================================
+  # Inputs
+  # - miss_df:       output of summarizeMissing
+  # - drop_complete: if TRUE, omit variables with no missing values
+  # Outputs
+  # - ggplot object, variables ordered by percent missing
+  if (drop_complete) miss_df <- filter(miss_df, n_missing > 0)
+
+  ggplot(miss_df, aes(x = reorder(variable, pct_missing), y = pct_missing)) +
+    geom_col(fill = "steelblue") +
+    geom_text(aes(label = paste0(pct_missing, "%")), hjust = -0.1, size = 3) +
+    coord_flip() +
+    scale_y_continuous(limits = c(0, 100), expand = expansion(mult = c(0, 0.05))) +
+    labs(title = "Missingness by Variable",
+         x = NULL, y = "Percent missing") +
+    theme_minimal()
+}
+```
+
+```{r}
+miss <- summarizeMissing(crashes)
+miss
+# plotMissing(miss)
+plotMissing(miss, drop_complete = TRUE)   # only variables with some missingness
+```
