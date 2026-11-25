@@ -99,7 +99,7 @@ collapseCodes <- function(x, na_codes = NULL)
   
   x <- x[!is.na(x) & !(x %in% na_codes)]
   if (length(x) == 0) return(NA_character_)
-  paste(sort(unique(x)), collapse = "-")
+  paste(sort(unique(x)), collapse = ";")
 }
 ```
 
@@ -119,6 +119,7 @@ collapseRace <- function(race_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
     summarise(
       RACE     = collapseCodes(RACE),
       MULTRACE = collapseCodes(MULTRACE),
+      RACENAME = collapseCodes(RACENAME),
       .groups  = "drop"
     )
 }
@@ -139,9 +140,12 @@ collapseDrugs <- function(drugs_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
   drugs_df %>%
     group_by(across(all_of(keys))) %>%
     summarise(
-      DRUGSPEC   = collapseCodes(DRUGSPEC,   na_codes = 99),
-      DRUGMETHOD = collapseCodes(DRUGMETHOD),
-      DRUGRES    = collapseCodes(DRUGRES),
+      DRUGSPEC        = collapseCodes(DRUGSPEC,   na_codes = 99),
+      DRUGMETHOD      = collapseCodes(DRUGMETHOD),
+      DRUGRES         = collapseCodes(DRUGRES),
+      DRUGRESNAME     = collapseCodes(DRUGRESNAME),
+      DRUGMETHODNAME  = collapseCodes(DRUGMETHODNAME),
+      DRUGSPECNAME    = collapseCodes(DRUGSPECNAME),
       .groups    = "drop"
     )
 }

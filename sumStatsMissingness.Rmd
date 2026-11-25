@@ -13,13 +13,13 @@ library(tidyverse)
 
 # Import Data
 
-```{r}
+```{r Read Data}
 crashes <- read.csv("531 Project Data/crashes2023to2024.csv")
 ```
 
 
 # Missingness Summary
-```{r}
+```{r Missingness Functions}
 summarizeMissing <- function(crashes_df)
 {
   # Summarises missing values for every variable in a data frame
@@ -62,9 +62,21 @@ plotMissing <- function(miss_df, drop_complete = FALSE)
 }
 ```
 
-```{r}
+```{r Missingness Calls}
 miss <- summarizeMissing(crashes)
 miss
 # plotMissing(miss)
 plotMissing(miss, drop_complete = TRUE)   # only variables with some missingness
 ```
+
+```{r Drug Missingness}
+drugtype <- crashes |> 
+  group_by(DRUGRESNAME) |> 
+  summarise(n = n()) |> 
+  mutate(percent = n / sum(n))
+drugtype
+
+crashes |>
+  count(DRUGRESNAME)
+```
+
