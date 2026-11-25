@@ -85,69 +85,70 @@ trimAllYears <- function(crash_data, start, end, var_map, merging_Vars) {
 ## Variable Creation
 
 ### Person Level Data
-Race and drug files have multiple rows per person. Each is collapsed to one row per person, with the values joined by hyphens (e.g. "1-3") so they can be read as complex factor levels and aggregated later.
+Race and drug files have multiple rows per person. Each row is numbered within its person and pivoted into columns (e.g. DRUGRES_1, DRUGRES_2, ...), so each person ends up with one row.
 ```{r}
-collapseCodes <- function(x, na_codes = NULL)
+spreadCodes <- function(df, value_cols, keys = c("ST_CASE", "VEH_NO", "PER_NO"),
+                        order_by = NULL)
 {
-  # Collapses a vector of codes into one sorted, de-duplicated hyphenated string
-  # ============================================================================
+  # Pivots a multi-row-per-person file into one row per person with numbered columns
+  # =================================================================================
   # Inputs
-  # - x:        vector of codes for a single person
-  # - na_codes: codes to treat as missing and drop before collapsing (e.g. 99)
+  # - df:         data frame with multiple rows per person
+  # - value_cols: character vector of columns to spread (e.g. c("RACE", "MULTRACE"))
+  # - keys:       columns that uniquely identify a person
+  # - order_by:   optional columns to sort by before numbering. Default keeps
+  #               the original file order.
   # Outputs
-  # - single string such as "1-3", or NA if no valid codes remain
-  
-  x <- x[!is.na(x) & !(x %in% na_codes)]
-  if (length(x) == 0) return(NA_character_)
-  paste(sort(unique(x)), collapse = ";")
+  # - data frame with one row per person and columns named VALUE_1, VALUE_2, ...
+  #   Rows stay intact: DRUGSPEC_2, DRUGMETHOD_2 and DRUGRES_2 all come from the
+  #   same original row, so pairing is preserved.
+
+  df %>%
+    arrange(across(all_of(c(keys, order_by)))) %>%
+    group_by(across(all_of(keys))) %>%
+    mutate(idx = row_number()) %>%
+    ungroup() %>%
+    select(all_of(c(keys, "idx", value_cols))) %>%
+    pivot_wider(
+      names_from  = idx,
+      values_from = all_of(value_cols),
+      names_glue  = "{.value}_{idx}",
+      names_vary  = "slowest"      # RACE_1, MULTRACE_1, RACE_2, ... (keeps each record together)
+    )
 }
 ```
 
 ```{r}
-collapseRace <- function(race_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
+spreadRace <- function(race_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
 {
-  # Collapses race.csv to one row per person
-  # =========================================
+  # Spreads race.csv to one row per person
+  # =======================================
   # Inputs
   # - race_df: raw trimmed race data frame (multiple rows per person)
   # - keys:    columns that uniquely identify a person
   # Outputs
-  # - data frame with one row per person and hyphenated RACE and MULTRACE columns
-  
-  race_df %>%
-    group_by(across(all_of(keys))) %>%
-    summarise(
-      RACE     = collapseCodes(RACE),
-      MULTRACE = collapseCodes(MULTRACE),
-      RACENAME = collapseCodes(RACENAME),
-      .groups  = "drop"
-    )
+  # - data frame with one row per person and RACE_n, MULTRACE_n, RACENAME_n columns
+
+  spreadCodes(race_df, c("RACE", "MULTRACE", "RACENAME"), keys)
 }
 ```
 
 ```{r}
-collapseDrugs <- function(drugs_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
+spreadDrugs <- function(drugs_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
 {
-  # Collapses drugs.csv to one row per person
-  # ==========================================
+  # Spreads drugs.csv to one row per person
+  # ========================================
   # Inputs
   # - drugs_df: raw trimmed drugs data frame (multiple rows per person)
   # - keys:     columns that uniquely identify a person
   # Outputs
-  # - data frame with one row per person and hyphenated DRUGSPEC, DRUGMETHOD,
-  #   and DRUGRES columns
-  
-  drugs_df %>%
-    group_by(across(all_of(keys))) %>%
-    summarise(
-      DRUGSPEC        = collapseCodes(DRUGSPEC,   na_codes = 99),
-      DRUGMETHOD      = collapseCodes(DRUGMETHOD),
-      DRUGRES         = collapseCodes(DRUGRES),
-      DRUGRESNAME     = collapseCodes(DRUGRESNAME),
-      DRUGMETHODNAME  = collapseCodes(DRUGMETHODNAME),
-      DRUGSPECNAME    = collapseCodes(DRUGSPECNAME),
-      .groups    = "drop"
-    )
+  # - data frame with one row per person and numbered columns for each drug record
+  #   (DRUGSPEC_n, DRUGMETHOD_n, DRUGRES_n and their NAME versions)
+
+  spreadCodes(drugs_df,
+              c("DRUGSPEC", "DRUGMETHOD", "DRUGRES",
+                "DRUGSPECNAME", "DRUGMETHODNAME", "DRUGRESNAME"),
+              keys)
 }
 ```
 
@@ -168,8 +169,8 @@ mergeYear <- function(df_list, personLVLName = "personLVL.csv") {
   keys <- c("ST_CASE", "VEH_NO", "PER_NO")
 
   # Step 1: collapse multi-row files to one row per person
-  race  <- collapseRace(df_list[["race.csv"]], keys)
-  drugs <- collapseDrugs(df_list[["drugs.csv"]], keys)
+  race  <- spreadRace(df_list[["race.csv"]], keys)
+  drugs <- spreadDrugs(df_list[["drugs.csv"]], keys)
 
   # Step 2: build and save person level file into the list
   df_list[[personLVLName]] <- df_list[["PERSON.csv"]] %>%
