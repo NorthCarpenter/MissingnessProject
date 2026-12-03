@@ -518,6 +518,7 @@ write.csv(unique(drugs2023.2024$DRUGRESNAME), out_file, row.names = FALSE)
 ```
 
 # Looking at classification agreement
+
 ```{r}
 #Gen AI Prompt:
 #Attached is a csv file with many unique drug names. You are going to act as a stand in for a pharmacist. Please refer to resources to identify the #following information about each drug. Add each as a new column to the data please title each variable with [your ai name]_[a variable name] so I can #attribute the classification to you. Add the following as columns:
