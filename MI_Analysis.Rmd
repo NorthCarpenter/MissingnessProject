@@ -1,0 +1,103 @@
+---
+title: "MI_Analysis"
+author: "Hansen Zhang"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(sandwich)
+library(mice)
+library(tidyverse)
+```
+
+```{r}
+drivers <- read.csv("531 Project Data/drivers.csv")
+```
+
+```{r}
+drivers <- drivers |>
+  select(-c(case_id, month, crash_date, Y_broad, R, r_reason, alc_tested, bac, n_veh)) |>
+  mutate(
+    state = factor(state),
+    year  = factor(year),
+    across(c(Y, male, died, drinking_pr, drugs_pr, urban), factor)
+  )
+```
+
+# Goal
+
+Estimate $$
+\psi = \frac{P(Y = 1 \mid L = 1)}{P(Y = 1 \mid L = 0)}
+$$ with multiple imputation by chained equations (FCS, `mice`), assuming the drug-test results are MAR given the variables in the imputation model: $$
+P(R = 1 \mid Y, V) = P(R = 1 \mid V).
+$$
+
+# 0. Missing Data Summary
+
+```{r}
+data.frame(
+  n_missing   = colSums(is.na(drivers)),
+  pct_missing = round(100 * colMeans(is.na(drivers)), 1)
+) |> 
+  dplyr::arrange(dplyr::desc(n_missing))
+```
+
+# 1. Imputation data
+
+```{r}
+str(drivers)
+```
+
+```{r}
+meth <- make.method(drivers)  
+
+pred <- make.predictorMatrix(drivers)
+pred[, "state"] <- 0
+pred["Y", "state"] <- 1
+
+imp <- mice(drivers, method = meth, predictorMatrix = pred,
+            m = 20, maxit = 10, seed = 1, printFlag = TRUE)
+```
+
+# 2. Analysis
+
+```{r}
+# --- one analysis: log-binomial Y ~ L, state-clustered SE ---
+fit_one <- function(d) {
+  d$Y <- as.integer(as.character(d$Y))          # factor -> 0/1
+  fit <- glm(Y ~ L, family = binomial(link = "log"), data = d)
+  c(est = unname(coef(fit)["L"]),               # log psi-hat
+    var = vcovCL(fit, cluster = ~ state)["L", "L"],
+    p1  = mean(d$Y[d$L == 1]),
+    p0  = mean(d$Y[d$L == 0]))
+}
+
+# --- run in each imputed dataset ---
+per_imp <- sapply(complete(imp, "all"), fit_one)
+round(t(per_imp), 4)                            # check: estimates should vary only a little
+
+# --- Rubin's rules on the log scale ---
+pooled <- pool.scalar(Q = per_imp["est", ], U = per_imp["var", ],
+                      n = nrow(drivers), k = 2)
+ci_mi <- pooled$qbar + c(-1, 1) * qt(0.975, pooled$df) * sqrt(pooled$t)
+p_mi  <- 2 * pt(-abs(pooled$qbar / sqrt(pooled$t)), pooled$df)
+
+# --- complete-case comparison ---
+cc    <- fit_one(subset(drivers, !is.na(Y)))
+ci_cc <- cc["est"] + c(-1, 1) * qnorm(0.975) * sqrt(cc["var"])
+p_cc  <- 2 * pnorm(-abs(cc["est"] / sqrt(cc["var"])))
+
+# --- results ---
+data.frame(
+  analysis = c("Multiple imputation", "Complete case"),
+  p1       = c(mean(per_imp["p1", ]), cc["p1"]),
+  p0       = c(mean(per_imp["p0", ]), cc["p0"]),
+  psi_hat  = exp(c(pooled$qbar, cc["est"])),
+  ci_lower = exp(c(ci_mi[1], ci_cc[1])),
+  ci_upper = exp(c(ci_mi[2], ci_cc[2])),
+  p_value  = c(p_mi, p_cc),
+  fmi      = c(pooled$fmi, NA)
+) |> print(digits = 3)
+```
