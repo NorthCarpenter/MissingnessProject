@@ -15,6 +15,7 @@ library(tidyr)
 
 ```{r Read Data}
 crashes <- read.csv("531 Project Data/crashes2023to2024.csv")
+lean.Gemini.Out <- read.csv("531 Project Data/gemini_class.csv")
 ```
 
 # Join
