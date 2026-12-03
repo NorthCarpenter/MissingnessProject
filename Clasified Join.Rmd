@@ -91,8 +91,6 @@ crashes |>
 # Row count should be unchanged (one row per person)
 nrow(crashes) == nrow(crashes_clean)
 
-table(crashes_clean$max_tox_num, crashes_clean$max_tox_gt1, useNA = "ifany")
-
 crashes_clean |>
   mutate(status = case_when(
     !is.na(max_tox_num)  ~ "rated",
@@ -110,7 +108,7 @@ crashes_clean |>
 # Legalized marijuana
 
 ```{r}
-crashes_clean <- c(
+rec_mj_2024  <- c(
   2,   # Alaska
   4,   # Arizona
   6,   # California
