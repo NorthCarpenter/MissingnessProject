@@ -147,8 +147,9 @@ spreadDrugs <- function(drugs_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
   #   (DRUGSPEC_n, DRUGMETHOD_n, DRUGRES_n and their NAME versions)
 
   spreadCodes(drugs_df,
-              c("DRUGSPEC", "DRUGMETHOD", "DRUGRES",
-                "DRUGSPECNAME", "DRUGMETHODNAME", "DRUGRESNAME"),
+              c("DRUGRESNAME"),
+              #c("DRUGSPEC", "DRUGMETHOD", "DRUGRES",
+              #  "DRUGSPECNAME", "DRUGMETHODNAME", "DRUGRESNAME"),
               keys)
 }
 ```

@@ -1,0 +1,114 @@
+---
+title: "Classification Join"
+author: "North C"
+date: "2026-12-03"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+library(dplyr)
+library(tidyr)
+```
+
+
+# Import Data
+
+```{r Read Data}
+crashes <- read.csv("531 Project Data/crashes2023to2024.csv")
+```
+
+# Join
+
+```{r}
+# Rename "crashes" to whatever your person-level data frame is called
+person_id <- c("YEAR", "ST_CASE", "VEH_NO", "PER_NO")
+drug_cols <- grep("^DRUGRESNAME_\\d+$", names(crashes), value = TRUE)  # the 47 columns
+
+# 1. Long format -> join Gemini ratings -> keep each person's max-tox drug
+max_drug <- crashes |>
+  select(all_of(c(person_id, drug_cols))) |>
+  pivot_longer(
+    all_of(drug_cols),
+    names_to = "slot", values_to = "drug_name",
+    values_transform = as.character
+  ) |>
+  mutate(
+    slot_num  = as.integer(sub("DRUGRESNAME_", "", slot)),
+    drug_name = na_if(trimws(drug_name), "")
+  ) |>
+  filter(!is.na(drug_name)) |>
+  left_join(lean.Gemini.Out |> distinct(x, .keep_all = TRUE),
+            by = c("drug_name" = "x")) |>        # no name match -> NA tox_num
+  group_by(across(all_of(person_id))) |>
+  arrange(desc(gemini_tox_num), slot_num, .by_group = TRUE) |>  # NAs sort last; ties -> earliest slot
+  slice(1) |>
+  ungroup() |>
+  select(all_of(person_id),
+         max_tox_drug      = drug_name,
+         max_tox_num       = gemini_tox_num,
+         max_tox_marijuana = gemini_marijuana_derivative)
+
+# 2. Drop the 47 drug columns, attach the max-drug info, build the binary flag
+crashes_clean <- crashes |>
+  select(-all_of(drug_cols)) |>
+  left_join(max_drug, by = person_id) |>
+  mutate(max_tox_gt1 = as.integer(coalesce(max_tox_num, 0) > 1))  # NA counts as 0
+
+#Fix
+crashes_clean <- crashes_clean |>
+  mutate(
+    drug_status = case_when(
+      !is.na(max_tox_num) ~ "rated drug",
+      max_tox_drug == "None Detected/Below Threshold" ~ "tested negative",
+      max_tox_drug == "Test Not Given" ~ "not tested",
+      max_tox_drug %in% c("Not Reported",
+                          "Reported as Unknown if Tested for Drugs",
+                          "Tested for Drugs, Results Unknown") ~ "unknown testing / results",
+      max_tox_drug %in% c("Tested for Drugs, Drugs Detected, Type Unknown/Positive",
+                          "Other Drug (Specify:)") ~ "positive, drug unrated",
+      TRUE ~ "unmatched, check"
+    ),
+    # Keep a drug name and marijuana flag only for rated drugs
+    max_tox_drug      = if_else(drug_status == "rated drug", max_tox_drug, NA_character_),
+    max_tox_marijuana = if_else(drug_status == "rated drug", max_tox_marijuana, NA)
+  )
+
+count(crashes_clean, drug_status)
+```
+
+# Checks
+
+```{r Checks}
+# Drug names that failed to match the Gemini file (spelling/whitespace differences)
+crashes |>
+  select(all_of(drug_cols)) |>
+  pivot_longer(everything(), values_to = "drug_name", values_transform = as.character) |>
+  filter(!is.na(drug_name), drug_name != "") |>
+  anti_join(lean.Gemini.Out, by = c("drug_name" = "x")) |>
+  count(drug_name, sort = TRUE)
+
+# Row count should be unchanged (one row per person)
+nrow(crashes) == nrow(crashes_clean)
+
+table(crashes_clean$max_tox_num, crashes_clean$max_tox_gt1, useNA = "ifany")
+
+crashes_clean |>
+  mutate(status = case_when(
+    !is.na(max_tox_num)  ~ "rated",
+    !is.na(max_tox_drug) ~ "drug listed, no Gemini match",
+    TRUE                 ~ "no drug listed"
+  )) |>
+  count(status)
+
+crashes_clean |>
+  filter(is.na(max_tox_num), !is.na(max_tox_drug)) |>
+  count(max_tox_drug, sort = TRUE) |>
+  left_join(lean.Gemini.Out, by = c("max_tox_drug" = "x"))
+```
+
+# Save
+
+```{r}
+write.csv(crashes, paste0("531 Project Data/crashes", 2023, "to", 2024,".csv"))
+```
+
