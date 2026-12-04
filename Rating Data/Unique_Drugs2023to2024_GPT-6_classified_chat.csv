@@ -1,0 +1,311 @@
+x,GPT-6_more.dangerous.marajuana,GPT-6_recreational
+Test Not Given,0,0
+Cocaine,1,1
+Benzoylecgonine,0,0
+Methamphetamine,1,1
+Delta 9-tetrahydrocannabinol [THC],1,1
+None Detected/Below Threshold,0,0
+Amphetamine,1,1
+Fentanyl,1,1
+Oxycodone,1,1
+Alprazolam,0,1
+Clonazepam,0,1
+Tramadol,1,1
+Codeine,1,1
+Hydromorphone,1,1
+Methadone,1,1
+Morphine,1,1
+Hydrocodone,1,1
+Gabapentin,0,1
+Diazepam,0,1
+Nordiazepam,0,0
+Lorazepam,0,1
+11-nor-9-carboxy-delta-9- tetrahydrocannabinol (Carboxy THC),0,0
+Amitriptyline,0,0
+Nortriptyline,0,0
+Zolpidem,0,1
+Cyclobenzaprine,0,0
+Buprenorphine,1,1
+Naloxone - (OPIOID ANTAGONIST),0,0
+Carisoprodol,1,1
+Midazolam,0,1
+Oxazepam,0,1
+Temazepam,0,1
+Acetone,0,0
+Oxymorphone,1,1
+Norbuprenorphine,0,0
+11-hydroxy-delta-9-tetrahydrocannabinol (Hydroxy-THC),0,0
+Fluoxetine,0,0
+Methanol,0,0
+Citalopram,0,0
+Reported as Unknown if Tested for Drugs,0,0
+Clorazepate Dipotassium,0,1
+(Synthetic Cannabinoid) APICA,1,1
+Dextromethorphan,1,1
+Phenobarbital,1,1
+"Tested for Drugs, Drugs Detected, Type Unknown/Positive",0,0
+1-(4-methylbenzyl)piperazine (MBZP),1,1
+Butalbital,1,1
+Ketamine,1,1
+Not Reported,0,0
+Caffeine,0,0
+Cotinine,0,0
+Carboxyhemoglobin [Carbon Monoxide],0,0
+"Tested for Drugs, Results Unknown",0,0
+"Cannabinoid, Type Unknown",1,1
+Benzodiazepine,0,1
+Norfentanyl,0,0
+Chlordiazepoxide,0,0
+Cocaethylene (ethylbenzoylecgonine),0,0
+Pentobarbital,1,1
+Barbiturates,1,1
+Isopropanol,0,0
+"3,4-Methylenedioxymethamphetamine (Methylenedioxy-methamphetamine; MDMA)",1,1
+Phencyclidine,1,1
+"Narcotic Analgesics, Type Unknown",1,1
+Dihydrocodeine,1,1
+"3,4-Methylenedioxyamphetamine (Methylenedioxyamphetamine; MDA)",1,1
+4-methylthioamphetamine,1,1
+Norketamine,0,0
+Acetyl Fentanyl,1,1
+Alpha-hydroxyalprazolam,0,0
+Para-fluorofentanyl (4-Fluorofentanyl; pFF),1,1
+Diphenhydramine,1,1
+4-anilino-N-phenethylpiperidine (4-ANPP; 4-aminophenyl-1-phenethylpiperidine; Despropionyl fentanyl),0,0
+Fluoromethamphetamine,1,1
+Morphine-Free,0,0
+Trazodone,0,0
+Metoprolol,0,0
+Hydroxyzine,0,0
+Duloxetine,0,0
+7-Amino-clonazepam,0,0
+Clonazolam,0,1
+Levetiracetam,0,0
+Quetiapine,0,1
+"2-ethylene-1,5-dimethyl-3,3-diphenylpyrrolidine [EDDP]",0,0
+Lidocaine (ANESTHETIC),0,0
+Nicotine,1,1
+Norfluoxetine,0,0
+Naltrexone - (OPIOID ANTAGONIST),0,0
+Other Drug (Specify:),0,0
+Doxylamine,1,1
+Ecgonine Methyl Ester,0,0
+Promethazine,1,1
+"1,1-Difluoroethane (Diflouroethane, DFE)",1,1
+Etomidate [Amidate],0,1
+N-Benzylpiperazine (BZP; 1-Benzylpiperazine),1,1
+Sertraline,0,0
+Acetaminophen (OTC ANALGESIC),0,0
+"Depressants, Type Unknown",0,0
+Methiopropamine,1,1
+Phentermine,1,1
+Bupropion,1,1
+"Pyrrolidine (PCPy, PHP, TCPy)",1,1
+Buspirone,0,0
+Venlafaxine,0,0
+Meprobamate,1,1
+Amlodipine,0,0
+"Tricyclic Antidepressant, Type Unknown",0,0
+"2, 5- Dimethoxy-4-ethylamphetamine",0,1
+Valproic Acid,0,0
+Mirtazapine,0,0
+Doxepin,0,0
+Chlorpromazine,0,0
+"Stimulant, Type Unknown",0,0
+Beta-hydroxyfentanyl,1,1
+Diltiazem,0,0
+Chlorpheniramine,1,1
+Desmethylcitalopram (Norcitalopram),0,0
+Ephedrine,1,1
+Naproxen - (OTC ANALGESIC),0,0
+Tetrahydrocannabinolic Acid [THCA],1,1
+Hydroxybupropion,0,0
+Olanzapine,0,0
+Paliperidone; (also: 9-Hydroxyrisperidone),0,0
+Meclizine,0,0
+Propranolol,0,0
+8-Aminoclonazolam,0,0
+Xylazine,1,1
+Cannabinol [CBN],0,0
+Donepezil,0,0
+Desmethylsertraline (Norsertraline),0,0
+Haloperidol,0,0
+Metformin,0,0
+Pheniramine,0,0
+Methylphenidate,1,1
+Lamotrigine,0,0
+Mitragynine (kratom),1,1
+Bromazolam,0,1
+Topiramate,0,0
+Mazindol,0,0
+Norsertraline,0,0
+Warfarin [Coumadin],0,0
+Norvenlafaxine; O- Desmethylvenlafaxine (Desvenlafaxine; Norvenlafaxine),0,0
+6-Monoacetylmorphine (6-Acetylmorphine; 6-MAM; 6-AM; Heroin metabolite),0,0
+4-Fluorofentanyl,1,1
+Norcocaine,0,0
+Cannabigerol [CBG],0,0
+Phenylpropanolamine,0,0
+Pseudoephedrine,0,0
+Atenolol,0,0
+"Dissociative Anesthetic, Type Unknown",0,0
+Ecgonine,0,0
+Levamisole (CUTTING AGENT FOR COCAINE / VET. DEWORMING AGENT,0,0
+Oxcarbazepine,0,0
+Memantine,0,0
+Atropine (HEART RHYTHM),0,0
+Paroxetine,0,0
+Cetirizine,0,0
+Levorphanol,1,1
+Desmethyltramadol (O-desmethyltramadol),0,0
+Etizolam,0,1
+Benzylmorphine,1,1
+Aripiprazole,0,0
+Ketorolac (Toradol),0,0
+Cannabidiol [CBD],0,0
+Benztropine,0,0
+Dextrorphan,0,0
+Clozapine,0,0
+Ziprasidone,0,0
+Tetrazepam,0,0
+Escitalopram,0,0
+Salicylic Acid (Salicylate) - (OTC ANALGESIC),0,0
+Beta-hydroxythiofentanyl,1,1
+"5,6-methylenedioxy-2-aminoindane (MDAI)",1,1
+6-beta-naltrexol (naltrexone metabolite),0,0
+Valeryl fentanyl,1,1
+Risperidone,0,0
+Clobazam,0,1
+Meta-Chlorophenylpiperazine (mCPP) (TRAZODONE METABOLITE),0,1
+Phenytoin,0,0
+Flubromazepam,0,1
+Methylenedioxy-N-ethylamphetamine (MDEA),1,1
+Pentylone,1,1
+Eszopiclone,0,1
+Dimethyltryptamine (DMT),0,1
+(Synthetic Cannabinoid) 5F-AB-001,1,1
+5-methyldihydromorphone (Metopon),1,1
+Desmethyltrimipramine (Nortrimipramine),0,0
+Ethchlorvynol,1,1
+Meperidine (Pethidine),1,1
+"N, N-Dimethylamphetamine (Dimethylamphetamine)",1,1
+Propofol,1,1
+Normorphine,0,0
+(Synthetic Cannabinoid) 5F-ADB,1,1
+Guaifenesin,0,0
+Pregabalin,1,1
+N-Ethylamphetamine,1,1
+Verapamil,0,0
+Mephedrone (4-methylmethcathinone),1,1
+Theobromine (in chocolate),0,0
+Acryl Fentanyl (Acryloylfentanyl),1,1
+Butyryl Fentanyl,1,1
+(Synthetic Cannabinoid) 5F-ADB-PINACA,1,1
+Ibuprofen - (OTC ANALGESIC),0,0
+Modafinil,0,0
+Desmethyldoxepin (Nordoxepin),0,0
+Diacetylmorphine (Heroin),1,1
+Zopiclone,0,1
+Clonidine - (FOR HIGH BLOOD PRESSURE & ADHD),0,0
+Orphenadrine,0,0
+Psilocin,0,1
+Hydroxychloroquine,0,0
+Levomethorphan,1,1
+Lysergic Acid Diethylamide (LSD),0,1
+Bupivacaine,0,0
+Methylone,1,1
+Brompheniramine,1,1
+Propoxyphene (dextropropoxyphene),1,1
+"(Synthetic Cannabinoid) 5F-ADB (5F-MDMB-PINACA, 5-fluoro-MDMB-PINACA)",1,1
+(Synthetic Cannabinoid) PB-22 (QUPIC),1,1
+Levophenacylmorphan,1,1
+Chlorphentermine,1,1
+"Hallucinogen, Type Unknown",0,0
+Methedrone (4-methoxymethcathinone),1,1
+Phencyclohexylamine,0,0
+Quinine,0,0
+Bromazepam,0,1
+Desipramine,0,0
+Fluconazole,0,0
+Delta 1-dihydrotestosterone,0,0
+Theophylline - (for asthma),0,0
+Nitrous Oxide,1,1
+Clomipramine,0,0
+Desmethylclomipramine (Norclomipramine),0,0
+Flubromazolam,0,1
+Cathine (Norpseudoephedrine),1,1
+Methoxyacetylfentanyl,1,1
+Desloratadine,0,0
+(Synthetic Cannabinoid) MN-25,0,0
+Methylecgonine,0,0
+2-fluorofentanyl (ortho-fluorofentanyl),1,1
+Diethylpropion,1,1
+Delorazepam (chlordesmethyldiazepam; nordiclazepam),0,1
+Diclazepam,0,1
+Acetazolamide,0,0
+Atomoxetine,0,0
+Alpha-pyrrolidinopentiothiophenone (alpha-PVT),1,1
+Diprenorphine,0,0
+"(Synthetic Cannabinoid) 4-CN-CUMYL-BINACA (4-cyano-CUMYL-BINACA, CUMYL-CYBINACA, SGT-78)",1,1
+Fluvoxamine,0,0
+3-MeO-PCP (3-methoxy-phencyclidine),1,1
+Rocuronium [Zemuron],0,0
+Quinidine,0,0
+Lurasidone,0,0
+Atorvastatin,0,0
+Papaverine,0,0
+Dextroamphetamine,1,1
+(Synthetic Cannabinoid) MDMB-CHMCZCA,1,1
+Amantadine,0,0
+Triprolidine,0,0
+Promazine,0,0
+Zaleplon,0,1
+Lormetazepam,0,1
+Ketazolam,0,1
+Alphacetylmethadol,1,1
+4F-butyrylfentanyl (para-fluorobutyrylfentanyl),1,1
+Fenethylline,1,1
+Carfentanil,1,1
+Hydroxypethidine,0,0
+Hydrochlorothiazide,0,0
+Loratadine,0,0
+"Narcotic Analgesics, Type Unknown [Opioids/Opiates]",1,1
+3-Methylthiofentanyl (Methylthiofentanyl),1,1
+Ethylethcathinone,1,1
+3-Methylfentanyl (Methylfentanyl; cis-3-methylfentanyl; trans-3-methylfentanyl),1,1
+Trichloroethanol,0,0
+(Synthetic Cannabinoid) THJ-018,1,1
+Dimethylone (bk-MDDMA),1,1
+Dronabinol,1,1
+Tapentadol,1,1
+Metaxalone,0,0
+Oxazolam,0,1
+Etonitazene,1,1
+Acetyldihydrocodeine,1,1
+(Synthetic Cannabinoid) MDMB-CHMINACA,1,1
+Normeperidine,0,0
+Camazepam,0,1
+(Synthetic Cannabinoid) NM-2201,0,0
+Furethidine,1,1
+Diphenoxylate,1,1
+Gamma-Hydroxybutyric Acid (GHB),1,1
+Toluene,1,1
+Labetalol,0,0
+"4- Bromo-2,5-dimethoxyphenethylamine (Bromodimethoxy- phenethylamine; 2C-B)",0,1
+"Volatile[s], Type Unknown",0,0
+"Ethylone (3,4-methylenedioxy-N-ethylcathinone; bk-MDEA)",1,1
+Fexofenadine,0,0
+Lithium,0,0
+Methyldihydromorphine,1,1
+"Thiopental (Pentothal, Sodium Pentothal)",0,0
+"1,4-dibenzylpiperazine (DBZP)",1,1
+Mescaline (Peyote),0,1
+Lisdexamfetamine,1,1
+4-MeO-PCP (4-methoxy-phencyclidine),1,1
+Bezitramide,1,1
+Dimepheptanol (Racemethadol),1,1
+Butabarbital,1,1
+Metoclopramide,0,0
+Desalkylflurazepam,0,0
+Estazolam,0,1
+Chlorothiazide,0,0

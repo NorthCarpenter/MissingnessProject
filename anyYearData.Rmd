@@ -120,21 +120,6 @@ spreadCodes <- function(df, value_cols, keys = c("ST_CASE", "VEH_NO", "PER_NO"),
 ```
 
 ```{r}
-spreadRace <- function(race_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
-{
-  # Spreads race.csv to one row per person
-  # =======================================
-  # Inputs
-  # - race_df: raw trimmed race data frame (multiple rows per person)
-  # - keys:    columns that uniquely identify a person
-  # Outputs
-  # - data frame with one row per person and RACE_n, MULTRACE_n, RACENAME_n columns
-
-  spreadCodes(race_df, c("RACE", "MULTRACE", "RACENAME"), keys)
-}
-```
-
-```{r}
 spreadDrugs <- function(drugs_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
 {
   # Spreads drugs.csv to one row per person
@@ -193,33 +178,6 @@ collapseRace <- function(race_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
 }
 ```
 
-```{r}
-collapseDrugs <- function(drugs_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
-{
-  # Collapses drugs.csv to one row per person
-  # ==========================================
-  # Inputs
-  # - drugs_df: raw trimmed drugs data frame (multiple rows per person)
-  # - keys:     columns that uniquely identify a person
-  # Outputs
-  # - data frame with one row per person and hyphenated DRUGSPEC, DRUGMETHOD,
-  #   and DRUGRES columns
-  
-  drugs_df %>%
-    group_by(across(all_of(keys))) %>%
-    summarise(
-      DRUGSPEC        = collapseCodes(DRUGSPEC,   na_codes = 99),
-      DRUGMETHOD      = collapseCodes(DRUGMETHOD),
-      DRUGRES         = collapseCodes(DRUGRES),
-      DRUGRESNAME     = collapseCodes(DRUGRESNAME),
-      DRUGMETHODNAME  = collapseCodes(DRUGMETHODNAME),
-      DRUGSPECNAME    = collapseCodes(DRUGSPECNAME),
-      .groups    = "drop"
-    )
-}
-```
-
-
 
 ### Vehicle Level Data
 No Vehicle Level Data in the Project Currently
@@ -239,20 +197,15 @@ mergeYear <- function(df_list, personLVLName = "personLVL.csv") {
   keys <- c("ST_CASE", "VEH_NO", "PER_NO")
 
   # Step 1: reshape multi-row files to one row per person, in both forms
-  race_wide  <- spreadRace(df_list[["race.csv"]], keys)
   drugs_wide <- spreadDrugs(df_list[["drugs.csv"]], keys)
 
   race_coll  <- collapseRace(df_list[["race.csv"]], keys) %>%
-    rename_with(~ paste0(.x, "_ALL"), .cols = -all_of(keys))
-  drugs_coll <- collapseDrugs(df_list[["drugs.csv"]], keys) %>%
     rename_with(~ paste0(.x, "_ALL"), .cols = -all_of(keys))
 
   # Step 2: build and save person level file into the list
   df_list[[personLVLName]] <- df_list[["PERSON.csv"]] %>%
     left_join(df_list[["accident.csv"]], by = "ST_CASE", relationship = "many-to-one") %>%
     left_join(drugs_wide, by = keys, relationship = "one-to-one") %>%
-    left_join(drugs_coll, by = keys, relationship = "one-to-one") %>%
-    left_join(race_wide,  by = keys, relationship = "one-to-one") %>%
     left_join(race_coll,  by = keys, relationship = "one-to-one")
 
   # Step 3: joins must not change the number of persons
@@ -401,7 +354,7 @@ addTox <- function(data){
       max_toxicity_score = do.call(
         pmax,
         c(
-          across(starts_with("DRUGRESNAME_"), ~ unname(tox_lookup[as.character(.x)])),
+          across(starts_with("^DRUGRESNAME_[0-9]+$"), ~ unname(tox_lookup[as.character(.x)])),
           list(na.rm = TRUE)
         )
       ),
@@ -417,6 +370,221 @@ addTox <- function(data){
 
 ```
 
+## Adding Drug Rating Data
+
+```{r More dangerous than weed?}
+# Majoirty Vote Helper
+majority_vote <- function(..., min_votes = 2) {
+    votes <- cbind(...)
+    apply(votes, 1, function(v) {
+      v <- v[!is.na(v)]
+      if (length(v) < min_votes) return(NA_character_)
+      tab <- table(v)
+      top <- names(tab)[tab == max(tab)]
+      if (length(top) == 1) top else NA_character_  # tie -> NA
+    })
+  }
+
+weedDanger <- function()
+{
+  claud_class <- read.csv(
+    "Rating Data/Unique_Drugs2023to2024_classified_claud.csv"
+  )
+
+  gemini_class <- read.csv(
+    "Rating Data/Unique_Drugs2023to2024_classified_Gemini.csv"
+  )
+
+  chat_class <- read.csv(
+    "Rating Data/Unique_Drugs2023to2024_GPT-6_classified_chat.csv"
+  )
+
+  clasifides <- left_join(claud_class, gemini_class, by = "x")
+  clasifides <- left_join(clasifides, chat_class, by = "x")
+
+  clasifides <- clasifides |>
+    mutate(
+      recreational_majority = majority_vote(
+        Claude_recreational,
+        gemini_recreational,
+        GPT.6_recreational
+      ),
+
+      danger_majority = majority_vote(
+        Claude_more.dangerous.marajuana,
+        gemini_recreational_and_more.dangerous.marajuana,
+        GPT.6_more.dangerous.marajuana
+      )
+    ) |>
+    rename(drug_name = x) |>
+    select(
+      drug_name,
+      danger_majority,
+      recreational_majority
+    )
+
+  return(clasifides)
+}
+```
+
+```{r Drug Danger Merge}
+addDangerMax <- function(crashes_df, lookup_df, drop_wide = TRUE)
+{
+  # Finds the most dangerous drug per person using the wide DRUGRESNAME_n columns
+  # ==============================================================================
+  # Inputs
+  # - crashes_df: person level data frame containing DRUGRESNAME_1 ... DRUGRESNAME_n
+  # - lookup_df:  output of weedDanger() with columns drug_name, danger_majority,
+  #               and recreational_majority
+  # - drop_wide:  if TRUE, drops the DRUGRESNAME_n columns after the max is recorded
+  # Outputs
+  # - data frame with three new columns:
+  #     danger_majority_max : 1 if any drug is rated more dangerous, else 0 if any
+  #                           drug was rated, else NA
+  #     danger_max_drug     : name of the first drug that produced the max
+  #     recreational_max    : recreational_majority of that same drug
+  #   The collapsed DRUGRESNAME_ALL column is left untouched.
+  
+  # Only the numbered columns (the pattern excludes DRUGRESNAME_ALL)
+  name_cols <- grep("^DRUGRESNAME_[0-9]+$", names(crashes_df), value = TRUE)
+  
+  # One row per drug name, so the named vectors below are unambiguous
+  lookup_df <- lookup_df[!duplicated(lookup_df$drug_name), ]
+  danger_lu <- setNames(as.character(lookup_df$danger_majority),      lookup_df$drug_name)
+  rec_lu    <- setNames(as.character(lookup_df$recreational_majority), lookup_df$drug_name)
+  
+  # Character matrix of drug names (factors converted), persons x drug slots
+  nm <- do.call(cbind, lapply(crashes_df[name_cols], as.character))
+  
+  # Look up danger and recreational for every slot, keeping the matrix shape
+  danger <- matrix(unname(danger_lu[nm]), nrow = nrow(nm))
+  rec    <- matrix(unname(rec_lu[nm]),    nrow = nrow(nm))
+  
+  # Max danger per person: 1 beats 0, NA only if nothing was rated
+  has_one  <- rowSums(danger == "1", na.rm = TRUE) > 0
+  has_zero <- rowSums(danger == "0", na.rm = TRUE) > 0
+  danger_max <- ifelse(has_one, 1, ifelse(has_zero, 0, NA_real_))
+  
+  # Column index of the first drug that matches the max
+  idx <- vapply(seq_len(nrow(danger)), function(i) {
+    if (is.na(danger_max[i])) return(NA_integer_)
+    hit <- which(danger[i, ] == as.character(danger_max[i]))
+    hit[1]
+  }, integer(1))
+  
+  pick <- cbind(seq_len(nrow(nm)), idx)
+  
+  crashes_df$danger_majority_max <- danger_max
+  crashes_df$danger_max_drug     <- nm[pick]
+  crashes_df$recreational_max    <- rec[pick]
+  
+  if (drop_wide) crashes_df <- crashes_df %>% select(-all_of(name_cols))
+  
+  return(crashes_df)
+}
+```
+
+## Weed Legal Variable
+
+```{r}
+mjStateDates <- function()
+{
+  # Legalization and first retail sale dates for states with legal recreational marijuana
+  # ======================================================================================
+  # Inputs
+  # - none
+  # Outputs
+  # - data frame with one row per state:
+  #     STATE       : FIPS code
+  #     legal_date  : date possession became legal
+  #     retail_date : date of first legal retail sales, NA if none yet (DE, DC, MN, VA
+  #                   have no state-licensed retail sales in 2023-2024)
+  # Notes
+  # - Dates inside the 2023-2024 window (CT, DE, MD, MN, MO, OH) were checked against
+  #   sources. Earlier dates all precede the window, so exact days do not affect it.
+
+  tribble(
+    ~STATE, ~legal_date,   ~retail_date,
+    2,      "2015-02-24",  "2016-10-29",  # Alaska
+    4,      "2020-11-30",  "2021-01-22",  # Arizona
+    6,      "2016-11-09",  "2018-01-01",  # California
+    8,      "2012-12-10",  "2014-01-01",  # Colorado
+    9,      "2021-07-01",  "2023-01-10",  # Connecticut
+    10,     "2023-04-23",  NA_character_, # Delaware (sales began Aug 2025)
+    11,     "2015-02-26",  NA_character_, # District of Columbia (retail prohibited)
+    17,     "2020-01-01",  "2020-01-01",  # Illinois
+    23,     "2017-01-30",  "2020-10-09",  # Maine
+    24,     "2023-07-01",  "2023-07-01",  # Maryland
+    25,     "2016-12-15",  "2018-11-20",  # Massachusetts
+    26,     "2018-12-06",  "2019-12-01",  # Michigan
+    27,     "2023-08-01",  NA_character_, # Minnesota (licensed sales began 2025)
+    29,     "2022-12-08",  "2023-02-03",  # Missouri
+    30,     "2021-01-01",  "2022-01-01",  # Montana
+    32,     "2017-01-01",  "2017-07-01",  # Nevada
+    34,     "2021-02-22",  "2022-04-21",  # New Jersey
+    35,     "2021-06-29",  "2022-04-01",  # New Mexico
+    36,     "2021-03-31",  "2022-12-29",  # New York
+    39,     "2023-12-07",  "2024-08-06",  # Ohio
+    41,     "2015-07-01",  "2015-10-01",  # Oregon
+    44,     "2022-05-25",  "2022-12-01",  # Rhode Island
+    50,     "2018-07-01",  "2022-10-01",  # Vermont
+    51,     "2021-07-01",  NA_character_, # Virginia (no retail sales)
+    53,     "2012-12-06",  "2014-07-08"   # Washington
+  ) %>%
+    mutate(across(c(legal_date, retail_date), as.Date))
+}
+```
+
+```{r}
+addRecMJ <- function(crashes_df, state_dates = mjStateDates(), access_lag_months = 2)
+{
+  # Flags legal status and retail access of recreational marijuana at the time of the crash
+  # ========================================================================================
+  # Inputs
+  # - crashes_df:        person level data frame containing STATE (FIPS), YEAR, MONTH, DAY
+  # - state_dates:       output of mjStateDates()
+  # - access_lag_months: months after first retail sale before access is treated as
+  #                      widespread. Default 2.
+  # Outputs
+  # - data frame with three new columns:
+  #     rec_mj_legal  : 1 if possession was legal on the crash date, 0 if not, NA if
+  #                     STATE or the date is missing
+  #     rec_mj_access : 1 if the crash date is at least access_lag_months after the first
+  #                     retail sale, 0 if not (including states with no retail sales),
+  #                     NA if STATE or the date is missing
+  #     rec_mj_status : ordered factor illegal < legal_no_access < access
+
+  state_dates <- state_dates %>%
+    mutate(access_date = retail_date %m+% months(access_lag_months)) %>%
+    select(STATE, legal_date, access_date)
+
+  crashes_df %>%
+    mutate(.state_key  = as.integer(as.character(STATE)),
+           .crash_date = make_date(YEAR, MONTH, DAY)) %>%
+    left_join(state_dates, by = c(".state_key" = "STATE"),
+              relationship = "many-to-one") %>%
+    mutate(
+      # States absent from the lookup have no legal rec marijuana, so 0 not NA
+      rec_mj_legal = case_when(
+        is.na(.state_key) | is.na(.crash_date) ~ NA_integer_,
+        is.na(legal_date)                      ~ 0L,
+        TRUE                                   ~ as.integer(.crash_date >= legal_date)),
+      rec_mj_access = case_when(
+        is.na(.state_key) | is.na(.crash_date) ~ NA_integer_,
+        is.na(access_date)                     ~ 0L,
+        TRUE                                   ~ as.integer(.crash_date >= access_date)),
+      rec_mj_status = factor(
+        case_when(
+          is.na(rec_mj_legal)    ~ NA_character_,
+          rec_mj_access == 1     ~ "access",
+          rec_mj_legal == 1      ~ "legal_no_access",
+          TRUE                   ~ "illegal"),
+        levels  = c("illegal", "legal_no_access", "access"),
+        ordered = TRUE)
+    ) %>%
+    select(-.state_key, -.crash_date, -legal_date, -access_date)
+}
+```
 
 ## Total Function Call
 Function to call
@@ -459,10 +627,10 @@ processYears <- function(fileLoc, startYear, endYear) {
   # Post-join derived variables and final column drops
   all_years <- all_years %>%
     missNA() %>%
-    # bin() %>%
     coarsen() %>%
-    # finalDrops() %>%
-    factorize()
+    factorize() %>%
+    addDangerMax(weedDanger()) %>%
+    addRecMJ()
 }
 ```
 
