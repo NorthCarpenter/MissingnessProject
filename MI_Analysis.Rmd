@@ -28,9 +28,13 @@ drivers <- drivers |>
 
 # Goal
 
-Estimate $$
+Estimate 
+$$
 \psi = \frac{P(Y = 1 \mid L = 1)}{P(Y = 1 \mid L = 0)}
-$$ with multiple imputation by chained equations (FCS, `mice`), assuming the drug-test results are MAR given the variables in the imputation model: $$
+$$ 
+with multiple imputation by chained equations (FCS, `mice`), assuming the drug-test results are MAR given the variables in the imputation model: 
+
+$$
 P(R = 1 \mid Y, V) = P(R = 1 \mid V).
 $$
 
