@@ -17,7 +17,6 @@ library(tidyverse)
 crashes <- read.csv("531 Project Data/crashes2023to2024.csv")
 ```
 
-
 # Missingness Summary
 ```{r Missingness Functions}
 summarizeMissing <- function(crashes_df)

@@ -499,8 +499,7 @@ drugs2023.2024 |>
   count(DRUGRESNAME)
 
 drugs2023 |>
-  count(DRUGRESNAME) |>
-  sort_by(n)
+  count(DRUGRESNAME)
 
 new_in_2024 <- setdiff(unique(drugs2024$DRUGRESNAME), unique(drugs2023$DRUGRESNAME))
 new_in_2024
@@ -527,44 +526,55 @@ write.csv(unique(drugs2023.2024$DRUGRESNAME), out_file, row.names = FALSE)
 # - Binary variable if the drug is marijuana or a derivative of a marijuana product.
 
 
-claud_class <- read.csv("531 Project Data/Unique_Drugs2023to2024_Claude_classified.csv")
-gemini_class <- read.csv("531 Project Data/Unique_Drugs2023to2024_classified.csv")
+claud_class <- read.csv("Rating Data/Unique_Drugs2023to2024_classified_claud.csv")
+gemini_class <- read.csv("Rating Data/Unique_Drugs2023to2024_classified_Gemini.csv")
+chat_class <- read.csv("Rating Data/Unique_Drugs2023to2024_GPT-6_classified_chat.csv")
 clasifides <- left_join(claud_class, gemini_class, by = "x")
-
-# Cleaning AI (Write a more explicit prompt that includes name formating and to not mix numerical and char vectors in future)
-clasifides <- clasifides |>
-  mutate(
-    # 1. Numeric rating pulled from Gemini's text (e.g., "4 - high" -> 4)
-    gemini_tox_num = as.integer(str_extract(gemini_acute_lethal_toxicity_scale, "\\d+")),
-
-    # 2. "Not applicable" -> NA
-    Claude_tox_basis = na_if(str_squish(Claude_tox_basis), "Not applicable"),
-
-    # 3. Normalize pharm class text
-    claude_pc = str_squish(str_to_lower(Claude_pharm_class)),
-    gemini_pc = str_squish(str_to_lower(gemini_pharmacological_class)),
-
-    # 4. Fuzzy match: one string contains the other ("opioid agonist" vs "opioid")
-    pharm_match = str_detect(claude_pc, fixed(gemini_pc)) |
-                  str_detect(gemini_pc, fixed(claude_pc))
-  )
+clasifides <- left_join(clasifides, chat_class, by = "x")
 
 
 # Agreement Check
 agreement <- clasifides |>
   summarise(
-    pharm_class_agree = sum(pharm_match, na.rm = TRUE),
-    tox_scale_agree   = sum(Claude_acute_lethal_tox_scale == gemini_tox_num, na.rm = TRUE),
-    marijuana_agree   = sum(Claude_marijuana_flag == gemini_marijuana_derivative, na.rm = TRUE),
+    recriational_agree  = sum((Claude_recreational == 
+                                gemini_recreational) == 
+                                GPT.6_recreational, na.rm = TRUE),
+    danger_agree = sum((Claude_more.dangerous.marajuana == 
+                         gemini_recreational_and_more.dangerous.marajuana) == 
+                         GPT.6_more.dangerous.marajuana, na.rm = TRUE),
     total = n()
   ) |>
   mutate(across(ends_with("_agree"), ~ .x / total, .names = "{.col}_pct"))
 agreement
 
-# Just Gemini Output
-lean.Gemini.Out <- clasifides %>%
-  select(x, gemini_tox_num, gemini_marijuana_derivative, gemini_pc)
-out_file <- file.path("531 Project Data", paste0("gemini_class.csv"))
-write.csv(lean.Gemini.Out, out_file, row.names = FALSE)
+majority_vote <- function(..., min_votes = 2) {
+  votes <- cbind(...)
+  apply(votes, 1, function(v) {
+    v <- v[!is.na(v)]
+    if (length(v) < min_votes) return(NA_character_)
+    tab <- table(v)
+    top <- names(tab)[tab == max(tab)]
+    if (length(top) == 1) top else NA_character_  # tie -> NA
+  })
+}
+
+clasifides <- clasifides |>
+  mutate(
+    recreational_majority = majority_vote(
+      Claude_recreational,
+      gemini_recreational,
+      GPT.6_recreational
+    ),
+    danger_majority = majority_vote(
+      Claude_more.dangerous.marajuana,
+      gemini_recreational_and_more.dangerous.marajuana,
+      GPT.6_more.dangerous.marajuana
+    )
+  )
+
+out_file <- file.path("Rating Data", paste0("classification.csv"))
+clasifides <- clasifides |>
+  select(x, danger_majority, recreational_majority)
+write.csv(clasifides, out_file, row.names = FALSE)
 ```
 
