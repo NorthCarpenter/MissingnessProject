@@ -16,7 +16,7 @@ library(stringr)
 library(tidyr)
 library(readr)
 
-in_path <- '/Users/hansen/Documents/school/AU26/BIOST531/MissingnessProject/531 Project Data/crashes2023to2024.csv'
+in_path <- '531 Project Data/crashes2023to2024.csv'
 raw <- read_csv(in_path, guess_max = 200000, show_col_types = FALSE)
 
 # -----------------------------------------------------------------------------
