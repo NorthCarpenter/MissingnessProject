@@ -12,27 +12,72 @@ library(mice)
 library(tidyverse)
 ```
 
+# Data Cleaning
+
 ```{r}
-drivers <- read.csv("531 Project Data/drivers.csv")
+drivers <- read.csv("531 Project Data/crashes2023to2024.csv", row.names = NULL)
 ```
 
 ```{r}
-drivers <- drivers |>
-  select(-c(case_id, month, crash_date, Y_broad, R, r_reason, alc_tested, bac, n_veh)) |>
-  mutate(
-    state = factor(state),
-    year  = factor(year),
-    across(c(Y, male, died, drinking_pr, drugs_pr, urban), factor)
-  )
+miss_labels <- c("Not Reported",
+                 "Reported as Unknown if Tested for Drugs",
+                 "Test Not Given",
+                 "Tested for Drugs, Drugs Detected, Type Unknown/Positive",
+                 "Tested for Drugs, Results Unknown")
 ```
+
+```{r}
+drivers <- drivers |> 
+  select(-c(X, ST_CASE, VEH_NO, PER_NO, DAY, MINUTE, RACENAME_ALL, rec_mj_status, rec_mj_legal, recreational_max)) |> 
+  rename(Y = danger_majority_max, L = rec_mj_access) |> 
+  mutate(Y = ifelse(danger_max_drug %in% miss_labels, NA, Y)) |> 
+  select(-danger_max_drug) |> 
+  relocate(Y, L)
+```
+
+------------------------------------------------------------------------
+
+# Variable Legend
+
+```{r}
+lapply(drivers, function(x) sort(unique(x), na.last = TRUE))
+```
+
+Codes follow the FARS 2023–2024 documentation (NHTSA). In this data, the "Reported as Unknown" codes (9 / 99 / 999) have already been converted to `NA`.
+
+| Variable | Description | Codes present in data |
+|------------------------|------------------------|------------------------|
+| `Y` | Outcome (derived by our group, not in FARS) | 0, 1, `NA` (missing drug test result) |
+| `L` | Recreational marijuana access (derived by our group, not in FARS) | 0, 1 |
+| `AGE` | Age in years | 0 = less than 1 year; 1–119 = years |
+| `SEX` | Sex | 1 = Male; 2 = Female |
+| `PER_TYP` | Person type | 1 = Driver of a motor vehicle in transport; 2 = Passenger of a motor vehicle in transport; 3 = Occupant of a motor vehicle not in transport; 4 = Occupant of a non-motor vehicle transport device; 5 = Pedestrian; 6 = Bicyclist; 7 = Other pedalcyclist; 8 = Person on a personal conveyance; 10 = Person in/on a building |
+| `INJ_SEV` | Injury severity (KABCO) | 0 = No apparent injury (O); 1 = Possible injury (C); 2 = Suspected minor injury (B); 3 = Suspected serious injury (A); 4 = Fatal injury (K); 5 = Injured, severity unknown; 6 = Died before the crash |
+| `DRUGS` | Police-reported drug involvement | 0 = No; 1 = Yes; 8 = Not reported |
+| `DRINKING` | Police-reported alcohol involvement | 0 = No; 1 = Yes; 8 = Not reported |
+| `ALC_STATUS` | Alcohol test status | 0 = Test not given; 2 = Test given; 8 = Not reported |
+| `ATST_TYP` | Alcohol test type | 0 = Test not given; 1 = Blood; 2 = Breath test (AC); 3 = Urine; 4 = Vitreous; 5 = Blood plasma/serum; 6 = Blood clot; 7 = Liver; 8 = Other test type; 10 = Preliminary breath test (PBT); 11 = Breath test, unknown type; 95 = Not reported; 98 = Unknown test type |
+| `ALC_RES` | Alcohol test result | 0–939 = BAC $\times$ 1000, i.e. $\text{BAC} = \texttt{ALC\_RES}/1000$ (g/dL); 940 = BAC $\ge 0.94$; 995 = Not reported; 996 = Test not given; 997 = Test performed, results unknown; 998 = Positive reading with no actual value |
+| `HISPANIC` | Hispanic origin (from the death certificate; fatalities only) | 0 = Not a fatality (not applicable); 1 = Mexican; 2 = Puerto Rican; 3 = Cuban; 4 = Central or South American; 5 = European Spanish; 6 = Hispanic, origin not specified or other; 7 = Non-Hispanic; 97 = Redacted |
+| `VE_FORMS` | Number of motor vehicles in transport involved in the crash | Count, 1–35 |
+| `STATE` | State (GSA code) | 50 states + DC (1 = Alabama … 56 = Wyoming) |
+| `MONTH` | Crash month | 1–12 |
+| `YEAR` | Crash year | 2023, 2024 |
+| `HOUR` | Crash hour | 0–23 (0 = 12:00–12:59 am) |
+| `DAY_WEEK` | Day of week | 1 = Sunday; 2 = Monday; 3 = Tuesday; 4 = Wednesday; 5 = Thursday; 6 = Friday; 7 = Saturday |
+| `ROUTE` | Route signing (collapsed by our group from the FARS codes) | highway; interstate; local; other; unsigned |
+| `RUR_URB` | Rural/urban classification | 1 = Rural; 2 = Urban; 6 = Trafficway not in state inventory; 8 = Not reported |
+| `WEATHER` | Atmospheric condition (collapsed by our group from the FARS codes) | clear; cloudy; fog; frozen_precip; other; rain |
+| `RACE_ALL` | Race (from the death certificate; fatalities only), multiple codes separated by `;` | 0 = Not a fatality (not applicable); 1 = White; 2 = Black or African American; 3 = North American Indian or Alaska Native; 4 = Chinese; 5 = Japanese; 6 = Native Hawaiian; 7 = Filipino; 18 = Asian Indian; 19 = Other Indian (South/Central America, etc.); 28 = Korean; 38 = Samoan; 48 = Vietnamese; 58 = Guamanian or Chamorro; 68 = Other Asian or Pacific Islander; 78 = Asian or Pacific Islander, no specific race; 96 = Redacted; 97 = Multiple races unspecified; 98 = Other race; 99 = Unknown |
+| `MULTRACE_ALL` | Multiple race indicator | 0 = No; 1 = Yes; 7 = Redacted |
+
+**Non-substantive codes still stored as numbers (recode before modeling):** `DRUGS`, `DRINKING`, `ALC_STATUS`, `RUR_URB` = 8; `ATST_TYP` = 95, 98; `ALC_RES` = 995–998. `HISPANIC` = 0, `RACE_ALL` = 0 and `ALC_RES` = 996 mean "not applicable / not tested," not missing at random.
 
 # Goal
 
-Estimate 
-$$
+Estimate $$
 \psi = \frac{P(Y = 1 \mid L = 1)}{P(Y = 1 \mid L = 0)}
-$$ 
-with multiple imputation by chained equations (FCS, `mice`), assuming the drug-test results are MAR given the variables in the imputation model: 
+$$ with multiple imputation by chained equations (FCS, `mice`), assuming the drug-test results are MAR given the variables in the imputation model:
 
 $$
 P(R = 1 \mid Y, V) = P(R = 1 \mid V).
