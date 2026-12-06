@@ -251,54 +251,50 @@ coarsen <- function(crashes_df)
 
 ### Missingness to NA
 ```{r}
-missNA <- function(crashes_df)
-{
-  # DRUGS
-  crashes_df$DRUGS[crashes_df$DRUGS %in% c(9)] <- NA
-  
-  # HISPANIC
-  crashes_df$HISPANIC[crashes_df$HISPANIC %in% c(99)] <- NA
-  
-  # ALC_RES
-  crashes_df$ALC_RES[crashes_df$ALC_RES %in% c(999)] <- NA
-  
-  # ATST_TYP
-  crashes_df$ATST_TYP[crashes_df$ATST_TYP %in% c(99)] <- NA
-  
-  # ALC_STATUS
-  crashes_df$ALC_STATUS[crashes_df$ALC_STATUS %in% c(9)] <- NA
-  
-  # DRINKING
-  crashes_df$DRINKING[crashes_df$DRINKING %in% c(9)] <- NA
-  
-  # INJ_SEV
-  crashes_df$INJ_SEV[crashes_df$INJ_SEV %in% c(9)] <- NA
-  
-  # PER_TYP
-  crashes_df$PER_TYP[crashes_df$PER_TYP %in% c(9)] <- NA
-  
-  # WEATHER
-  crashes_df$WEATHER[crashes_df$WEATHER %in% c(99)] <- NA
-  
-  # RUR_URB
-  crashes_df$RUR_URB[crashes_df$RUR_URB %in% c(9)] <- NA
-  
-  # ROUTE
-  crashes_df$ROUTE[crashes_df$ROUTE %in% c(9)] <- NA
-  
-  # Hour
-  crashes_df$HOUR[crashes_df$HOUR %in% c(99)] <- NA
-  
-  # Min
-  crashes_df$MINUTE[crashes_df$MINUTE %in% c(99)] <- NA
-  
-  # AGE; 4 categories
-  crashes_df$AGE[crashes_df$AGE %in% c(998, 999)] <- NA
-  
-  # DR_SEX; binary
-  crashes_df$SEX[crashes_df$SEX %in% c(8, 9)] <- NA
-  
-  return(crashes_df)
+missNA <- function(df) {
+  # Codes that mean "unknown / not reported" for each numeric variable
+  na_codes <- list(
+    DRUGS      = c(8, 9),
+    HISPANIC   = c(0, 99),
+    ALC_RES    = c(995, 996, 997, 998, 999),
+    ATST_TYP   = c(0, 95, 98, 99),
+    ALC_STATUS = c(0, 8, 9),
+    DRINKING   = c(8, 9),
+    INJ_SEV    = 9,
+    PER_TYP    = 99,
+    WEATHER    = c(98, 99),
+    RUR_URB    = c(8, 9),
+    ROUTE      = c(96, 99),
+    HOUR       = 99,
+    DAY        = 99,
+    MINUTE     = 99,
+    AGE        = c(998, 999),
+    SEX        = c(8, 9),
+    DAY_WEEK   = 9,
+    RACE       = c(0, 99),
+    DRUGSPEC   = c(0, 97, 99),
+    DRUGMETHOD = c(0, 96, 97, 99),
+    DRUGRES    = c(0, 9995, 9997, 9998, 9999)
+  )
+
+  # Columns that must be set to NA whenever the numeric code is
+  dependents <- list(
+    RACE       = c("RACENAME", "MULTRACE"),
+    DRUGSPEC   = "DRUGSPECNAME",
+    DRUGMETHOD = "DRUGMETHODNAME",
+    DRUGRES    = "DRUGRESNAME"
+  )
+
+  for (col in intersect(names(na_codes), names(df))) {
+    bad <- df[[col]] %in% na_codes[[col]]   # build the mask BEFORE overwriting
+
+    for (dep in intersect(dependents[[col]], names(df))) {
+      df[[dep]][bad] <- NA
+    }
+    df[[col]][bad] <- NA
+  }
+
+  df
 }
 ```
 
@@ -341,35 +337,6 @@ factorize <- function(crashes_df) {
 }
 ```
 
-## Add drug lookup
-
-```{r}
-addTox <- function(data){
-  tox_lookup <- read_csv("531\ Project\ Data/gemini_drug_toxicity_score.csv") %>%
-    select(drug_name, acute_toxicity_score) %>%
-    deframe()
-  
-  data <- data %>%
-    mutate(
-      max_toxicity_score = do.call(
-        pmax,
-        c(
-          across(starts_with("^DRUGRESNAME_[0-9]+$"), ~ unname(tox_lookup[as.character(.x)])),
-          list(na.rm = TRUE)
-        )
-      ),
-      max_toxicity_tier = factor(
-        max_toxicity_score,
-        levels = 1:4,
-        labels = c("Low", "Moderate", "High", "Very High"),
-        ordered = TRUE
-      )
-    )
-  return(data)
-}
-
-```
-
 ## Adding Drug Rating Data
 
 ```{r More dangerous than weed?}
@@ -383,7 +350,7 @@ majority_vote <- function(..., min_votes = 2) {
       top <- names(tab)[tab == max(tab)]
       if (length(top) == 1) top else NA_character_  # tie -> NA
     })
-  }
+}
 
 weedDanger <- function()
 {
@@ -398,6 +365,13 @@ weedDanger <- function()
   chat_class <- read.csv(
     "Rating Data/Unique_Drugs2023to2024_GPT-6_classified_chat.csv"
   )
+  
+  # Missing Helper
+  miss_labels <- c("Not Reported",
+                   "Reported as Unknown if Tested for Drugs",
+                   "Test Not Given",
+                   "Tested for Drugs, Drugs Detected, Type Unknown/Positive",
+                   "Tested for Drugs, Results Unknown")
 
   clasifides <- left_join(claud_class, gemini_class, by = "x")
   clasifides <- left_join(clasifides, chat_class, by = "x")
@@ -421,7 +395,9 @@ weedDanger <- function()
       drug_name,
       danger_majority,
       recreational_majority
-    )
+    ) |>
+    mutate(danger_majority = ifelse(drug_name %in% miss_labels, NA,
+                                    danger_majority))
 
   return(clasifides)
 }
@@ -620,13 +596,17 @@ processYears <- function(fileLoc, startYear, endYear) {
   # Import and trim all years
   trimmed_flat <- importYears(startYear, endYear, files, fileLoc) 
   trimmed_flat <- trimAllYears(trimmed_flat, startYear, endYear, var_map, merging_Vars)
+  
+  # Set unknown codes to NA in every table of every year, before any recording
+  trimmed_flat <- lapply(trimmed_flat, function(year_tables) {
+    lapply(year_tables, missNA)
+  })
 
   # Process, join within year, and stack all years
   all_years <- bind_rows(lapply(trimmed_flat, mergeYear))
 
   # Post-join derived variables and final column drops
   all_years <- all_years %>%
-    missNA() %>%
     coarsen() %>%
     factorize() %>%
     addDangerMax(weedDanger()) %>%
