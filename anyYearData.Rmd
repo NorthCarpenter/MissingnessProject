@@ -274,7 +274,8 @@ missNA <- function(df) {
     RACE       = c(0, 99),
     DRUGSPEC   = c(0, 97, 99),
     DRUGMETHOD = c(0, 96, 97, 99),
-    DRUGRES    = c(0, 9995, 9997, 9998, 9999)
+    DRUGRES    = c(0, 9995, 9997, 9998, 9999),
+    LGT_COND   = c(8, 9)
   )
 
   # Columns that must be set to NA whenever the numeric code is
@@ -580,7 +581,7 @@ processYears <- function(fileLoc, startYear, endYear) {
   merging_Vars <- c("ST_CASE", "VEH_NO", "PER_NO")
   accident_keep <- c("VE_FORMS", "STATE", "MONTH", "DAY", "YEAR", "HOUR", 
                      "MINUTE", "DAY_WEEK", "ROUTE", "RUR_URB", "WEATHER",
-                     "INJ_SEV")
+                     "INJ_SEV", "LGT_COND")
   person_keep <- c("AGE", "SEX", "PER_TYP", "INJ_SEV", "DRUGS", "DRINKING",
                    "ALC_STATUS", "ATST_TYP", "ALC_RES", "HISPANIC")
   drugs_keep <- c("DRUGSPEC", "DRUGMETHOD", "DRUGRES", "DRUGRESNAME", 
