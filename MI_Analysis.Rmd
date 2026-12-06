@@ -103,8 +103,8 @@ str(drivers)
 meth <- make.method(drivers)  
 
 pred <- make.predictorMatrix(drivers)
-pred[, "state"] <- 0
-pred["Y", "state"] <- 1
+pred[, "STATE"] <- 0
+pred["Y", "STATE"] <- 1
 
 imp <- mice(drivers, method = meth, predictorMatrix = pred,
             m = 20, maxit = 10, seed = 1, printFlag = TRUE)
