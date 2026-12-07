@@ -178,167 +178,7 @@ collapseRace <- function(race_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
 }
 ```
 
-
-### Vehicle Level Data
-No Vehicle Level Data in the Project Currently
-
-## Joins + Prossessing
-```{r}
-mergeYear <- function(df_list, personLVLName = "personLVL.csv") {
-  # Processes and joins all files into a single person level data frame for one year
-  # =================================================================================
-  # Inputs
-  # - df_list:       named list of raw trimmed data frames for one year
-  # - personLVLName: name to save the intermediate person level file under
-  # Outputs
-  # - single flat person level data frame, one row per person. Race and drug
-  #   data appear twice: spread (RACE_1, RACE_2, ...) and collapsed (RACE_ALL, ...)
-
-  keys <- c("ST_CASE", "VEH_NO", "PER_NO")
-
-  # Step 1: reshape multi-row files to one row per person, in both forms
-  drugs_wide <- spreadDrugs(df_list[["drugs.csv"]], keys)
-
-  race_coll  <- collapseRace(df_list[["race.csv"]], keys) %>%
-    rename_with(~ paste0(.x, "_ALL"), .cols = -all_of(keys))
-
-  # Step 2: build and save person level file into the list
-  df_list[[personLVLName]] <- df_list[["PERSON.csv"]] %>%
-    left_join(df_list[["accident.csv"]], by = "ST_CASE", relationship = "many-to-one") %>%
-    left_join(drugs_wide, by = keys, relationship = "one-to-one") %>%
-    left_join(race_coll,  by = keys, relationship = "one-to-one")
-
-  # Step 3: joins must not change the number of persons
-  stopifnot(nrow(df_list[[personLVLName]]) == nrow(df_list[["PERSON.csv"]]))
-
-  return(df_list[[personLVLName]])
-}
-```
-
-## Full Data Variable Creation
-None in Current Project
-
-### Data Coarsening
-```{r}
-coarsen <- function(crashes_df)
-{
-  # 5 categories
-  crashes_df$ROUTE <- dplyr::case_when(
-    crashes_df$ROUTE == 99                   ~ NA_character_,
-    crashes_df$ROUTE %in% c(1, 11)           ~ "interstate",
-    crashes_df$ROUTE %in% c(2, 3)            ~ "highway",
-    crashes_df$ROUTE %in% c(4, 5, 6, 12)     ~ "local",          # county/township/municipal
-    crashes_df$ROUTE %in% c(0, 96)           ~ "unsigned",       # not signed + not in inventory
-    crashes_df$ROUTE %in% c(10, 13, 95)      ~ "other",
-    TRUE                               ~ NA_character_
-  )
-  
-  # 6 categories
-  crashes_df$WEATHER <- dplyr::case_when(
-    crashes_df$WEATHER %in% c(98, 99)       ~ NA_character_,
-    crashes_df$WEATHER == 1                  ~ "clear",
-    crashes_df$WEATHER == 10                 ~ "cloudy",
-    crashes_df$WEATHER == 2                  ~ "rain",
-    crashes_df$WEATHER %in% c(3, 4, 11, 12) ~ "frozen_precip",  # snow/sleet/freezing rain
-    crashes_df$WEATHER == 5                  ~ "fog",
-    crashes_df$WEATHER %in% c(6, 7, 8)      ~ "other",
-    TRUE                               ~ NA_character_
-  )
-  
-  return(crashes_df)
-}
-```
-
-### Missingness to NA
-```{r}
-missNA <- function(df) {
-  # Codes that mean "unknown / not reported" for each numeric variable
-  na_codes <- list(
-    DRUGS      = c(8, 9),
-    HISPANIC   = c(0, 99),
-    ALC_RES    = c(995, 996, 997, 998, 999),
-    ATST_TYP   = c(0, 95, 98, 99),
-    ALC_STATUS = c(0, 8, 9),
-    DRINKING   = c(8, 9),
-    INJ_SEV    = 9,
-    PER_TYP    = 99,
-    WEATHER    = c(98, 99),
-    RUR_URB    = c(8, 9),
-    ROUTE      = c(96, 99),
-    HOUR       = 99,
-    DAY        = 99,
-    MINUTE     = 99,
-    AGE        = c(998, 999),
-    SEX        = c(8, 9),
-    DAY_WEEK   = 9,
-    RACE       = c(0, 99),
-    DRUGSPEC   = c(0, 97, 99),
-    DRUGMETHOD = c(0, 96, 97, 99),
-    DRUGRES    = c(0, 9995, 9997, 9998, 9999),
-    LGT_COND   = c(8, 9)
-  )
-
-  # Columns that must be set to NA whenever the numeric code is
-  dependents <- list(
-    RACE       = c("RACENAME", "MULTRACE"),
-    DRUGSPEC   = "DRUGSPECNAME",
-    DRUGMETHOD = "DRUGMETHODNAME",
-    DRUGRES    = "DRUGRESNAME"
-  )
-
-  for (col in intersect(names(na_codes), names(df))) {
-    bad <- df[[col]] %in% na_codes[[col]]   # build the mask BEFORE overwriting
-
-    for (dep in intersect(dependents[[col]], names(df))) {
-      df[[dep]][bad] <- NA
-    }
-    df[[col]][bad] <- NA
-  }
-
-  df
-}
-```
-
-### Bin Ordinal (Off for Now!)
-```{r}
-bin <- function(crashes_df)
-{
-  #crashes_df$AGE <- cut(crashes_df$AGE,
-  #              breaks = c(-1, 15, 25, 64, Inf),
-  #              labels = c("child", "young_adult", "adult", "elderly"),
-  #              right  = TRUE)
-  
-  return(crashes_df)
-}
-```
-
-## Drop unused variables
-```{r}
-finalDrops <- function(crashes_df)
-{
-  # NONE IN CURRENT PROJECT! Add if decide to drop any
-  #
-  # Drops variables used for construction, outcome leakage, and non-predictive columns
-  # ====================================================================================
-  # Inputs
-  # - crashes_df: full joined and derived data frame
-  # Outputs
-  # - data frame with only analysis-ready predictor columns retained
-  
-  # crashes_df %>%
-  #  select()
-}
-```
-
-## Factorize
-```{r}
-factorize <- function(crashes_df) {
-  crashes_df %>%
-    mutate(across(where(is.character), as.factor))
-}
-```
-
-## Adding Drug Rating Data
+#### Adding Drug Rating Data
 
 ```{r More dangerous than weed?}
 # Majoirty Vote Helper
@@ -461,7 +301,12 @@ addDangerMax <- function(crashes_df, lookup_df, drop_wide = TRUE)
 }
 ```
 
-## Weed Legal Variable
+### Vehicle Level Data
+No Vehicle Level Data in the Project Currently
+
+### Accident Level Variables
+
+#### Weed Legal Variable
 
 ```{r}
 mjStateDates <- function()
@@ -563,6 +408,162 @@ addRecMJ <- function(crashes_df, state_dates = mjStateDates(), access_lag_months
 }
 ```
 
+## Joins + Prossessing
+```{r}
+mergeYear <- function(df_list, personLVLName = "personLVL.csv") {
+  # Processes and joins all files into a single person level data frame for one year
+  # =================================================================================
+  # Inputs
+  # - df_list:       named list of raw trimmed data frames for one year
+  # - personLVLName: name to save the intermediate person level file under
+  # Outputs
+  # - single flat person level data frame, one row per person. Race and drug
+  #   data appear twice: spread (RACE_1, RACE_2, ...) and collapsed (RACE_ALL, ...)
+
+  keys <- c("ST_CASE", "VEH_NO", "PER_NO")
+
+  # Step 1: reshape multi-row files to one row per person, in both forms
+  drugs_wide <- spreadDrugs(df_list[["drugs.csv"]], keys)
+
+  race_coll  <- collapseRace(df_list[["race.csv"]], keys) %>%
+    rename_with(~ paste0(.x, "_ALL"), .cols = -all_of(keys))
+
+  # Step 2: build and save person level file into the list
+  df_list[[personLVLName]] <- df_list[["PERSON.csv"]] %>%
+    left_join(df_list[["accident.csv"]], by = "ST_CASE", relationship = "many-to-one") %>%
+    left_join(drugs_wide, by = keys, relationship = "one-to-one") %>%
+    left_join(race_coll,  by = keys, relationship = "one-to-one")
+
+  # Step 3: joins must not change the number of persons
+  stopifnot(nrow(df_list[[personLVLName]]) == nrow(df_list[["PERSON.csv"]]))
+
+  return(df_list[[personLVLName]])
+}
+```
+
+## Full Data Variable Creation
+None in Current Project
+
+### Data Coarsening
+```{r}
+coarsen <- function(crashes_df)
+{
+  # 5 categories
+  crashes_df$ROUTE <- dplyr::case_when(
+    crashes_df$ROUTE == 99                   ~ NA_character_,
+    crashes_df$ROUTE %in% c(1, 11)           ~ "interstate",
+    crashes_df$ROUTE %in% c(2, 3)            ~ "highway",
+    crashes_df$ROUTE %in% c(4, 5, 6, 12)     ~ "local",          # county/township/municipal
+    crashes_df$ROUTE %in% c(0, 96)           ~ "unsigned",       # not signed + not in inventory
+    crashes_df$ROUTE %in% c(10, 13, 95)      ~ "other",
+    TRUE                               ~ NA_character_
+  )
+  
+  # 6 categories
+  crashes_df$WEATHER <- dplyr::case_when(
+    crashes_df$WEATHER %in% c(98, 99)       ~ NA_character_,
+    crashes_df$WEATHER == 1                  ~ "clear",
+    crashes_df$WEATHER == 10                 ~ "cloudy",
+    crashes_df$WEATHER == 2                  ~ "rain",
+    crashes_df$WEATHER %in% c(3, 4, 11, 12) ~ "frozen_precip",  # snow/sleet/freezing rain
+    crashes_df$WEATHER == 5                  ~ "fog",
+    crashes_df$WEATHER %in% c(6, 7, 8)      ~ "other",
+    TRUE                               ~ NA_character_
+  )
+  
+  return(crashes_df)
+}
+```
+
+### Missingness to NA
+```{r}
+missNA <- function(df) {
+  # Codes that mean "unknown / not reported" for each numeric variable
+  na_codes <- list(
+    DRUGS      = c(8, 9),
+    HISPANIC   = c(0, 99),
+    ALC_RES    = c(995, 996, 997, 998, 999),
+    ATST_TYP   = c(0, 95, 98, 99),
+    ALC_STATUS = c(0, 8, 9),
+    DRINKING   = c(8, 9),
+    INJ_SEV    = 9,
+    PER_TYP    = 99,
+    WEATHER    = c(98, 99),
+    RUR_URB    = c(8, 9),
+    ROUTE      = c(96, 99),
+    HOUR       = 99,
+    DAY        = 99,
+    MINUTE     = 99,
+    AGE        = c(998, 999),
+    SEX        = c(8, 9),
+    DAY_WEEK   = 9,
+    RACE       = c(0, 99),
+    DRUGSPEC   = c(0, 97, 99),
+    DRUGMETHOD = c(0, 96, 97, 99),
+    DRUGRES    = c(0, 9995, 9997, 9998, 9999),
+    LGT_COND   = c(8, 9)
+  )
+
+  # Columns that must be set to NA whenever the numeric code is
+  dependents <- list(
+    RACE       = c("RACENAME", "MULTRACE"),
+    DRUGSPEC   = "DRUGSPECNAME",
+    DRUGMETHOD = "DRUGMETHODNAME",
+    DRUGRES    = "DRUGRESNAME"
+  )
+
+  for (col in intersect(names(na_codes), names(df))) {
+    bad <- df[[col]] %in% na_codes[[col]]   # build the mask BEFORE overwriting
+
+    for (dep in intersect(dependents[[col]], names(df))) {
+      df[[dep]][bad] <- NA
+    }
+    df[[col]][bad] <- NA
+  }
+
+  df
+}
+```
+
+### Bin Ordinal
+```{r}
+bin <- function(crashes_df)
+{
+  crashes_df$six_hour_bin <- cut(crashes_df$HOUR,
+                breaks = c(-1, 6, 13, 19, 23),
+                labels = c("early_morning", "morning", "afternoon", "night"),
+                right  = TRUE)
+  
+  return(crashes_df)
+}
+```
+
+## Drop unused variables
+```{r}
+finalDrops <- function(crashes_df)
+{
+  # NONE IN CURRENT PROJECT! Add if decide to drop any
+  #
+  # Drops variables used for construction, outcome leakage, and non-predictive columns
+  # ====================================================================================
+  # Inputs
+  # - crashes_df: full joined and derived data frame
+  # Outputs
+  # - data frame with only analysis-ready predictor columns retained
+  
+  # crashes_df %>%
+  #  select()
+}
+```
+
+## Factorize
+```{r}
+factorize <- function(crashes_df) {
+  crashes_df %>%
+    mutate(across(where(is.character), as.factor))
+}
+```
+
 ## Total Function Call
 Function to call
 ```{r}
@@ -609,9 +610,10 @@ processYears <- function(fileLoc, startYear, endYear) {
   # Post-join derived variables and final column drops
   all_years <- all_years %>%
     coarsen() %>%
-    factorize() %>%
+    bin() %>%
     addDangerMax(weedDanger()) %>%
-    addRecMJ()
+    addRecMJ() %>%
+    factorize()
 }
 ```
 
