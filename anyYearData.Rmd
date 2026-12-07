@@ -530,7 +530,7 @@ missNA <- function(df) {
 bin <- function(crashes_df)
 {
   crashes_df$six_hour_bin <- cut(crashes_df$HOUR,
-                breaks = c(-1, 6, 13, 19, 23),
+                breaks = c(-1, 5, 11, 17, 23),
                 labels = c("early_morning", "morning", "afternoon", "night"),
                 right  = TRUE)
   
