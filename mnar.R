@@ -6,14 +6,14 @@ colnames(crashes) <- tolower(colnames(crashes))
 
 imp_df <- crashes %>%
   # remove the following variables from imputation df
-  select(-c(x, st_case, veh_no, per_no, ve_forms, race_all, multrace_all, rec_mj_access, rec_mj_status, day, hour, minute, danger_max_drug, recreational_max, alc_status))
+  select(-c(x, st_case, veh_no, per_no, ve_forms, race_all, rec_mj_access, rec_mj_status, day, hour, minute, danger_max_drug, recreational_max, alc_status))
 
 imp_df <- imp_df %>%
   mutate(
     across(
-      c(sex, per_typ, drugs, drinking, atst_typ, hispanic, state,
+      c(sex, per_typ, drugs, drinking, atst_typ, state,
         month, year, day_week, route, rur_urb, weather, lgt_cond,
-        racename_all, six_hour_bin, danger_majority_max, rec_mj_legal),
+        race_census, six_hour_bin, danger_majority_max, rec_mj_legal),
       as.factor
     ),
     inj_sev = ordered(inj_sev)
@@ -27,7 +27,7 @@ meth[c("age", "alc_res")] <- "pmm"
 # binary variables
 meth[c("drugs", "drinking", "sex", "danger_majority_max")] <- "logreg"
 # nominal variables
-meth[c("hispanic", "atst_typ", "route", "weather", "racename_all", "six_hour_bin", "day_week", "lgt_cond", "rur_urb")] <- "polyreg"
+meth[c("atst_typ", "route", "weather", "race_census", "six_hour_bin", "day_week", "lgt_cond", "rur_urb")] <- "polyreg"
 # ordinal variables
 meth[c("inj_sev")] <- "polr"
 
@@ -40,7 +40,7 @@ imp_mar <- futuremice(
   predictorMatrix = pred,
   parallelseed = 531,
   printFlag = FALSE,
-  MaxNWts = 5000
+  nnet.MaxNWts = 5000
 )
 
 plot(imp_mar)
@@ -90,8 +90,8 @@ mnar_results <- map(seq_along(deltas), function(idx) {
     n.core = 5,
     delta = d,
     parallelseed = 100 + idx,
-    printFlag = TRUE,
-    MaxNWts = 5000
+    printFlag = FALSE,
+    nnet.MaxNWts = 5000
   )
   
   # fit glm on each of the m completed datasets
