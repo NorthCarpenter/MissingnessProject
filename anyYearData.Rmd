@@ -142,39 +142,111 @@ spreadDrugs <- function(drugs_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
 ```{r}
 collapseCodes <- function(x, na_codes = NULL)
 {
-  # Collapses a vector of codes into one sorted, de-duplicated hyphenated string
-  # ============================================================================
-  # Inputs
-  # - x:        vector of codes for a single person
-  # - na_codes: codes to treat as missing and drop before collapsing (e.g. 99)
-  # Outputs
-  # - single string such as "1-3", or NA if no valid codes remain
-  
   x <- x[!is.na(x) & !(x %in% na_codes)]
   if (length(x) == 0) return(NA_character_)
   paste(sort(unique(x)), collapse = ";")
 }
 ```
 
+```{r Race Coding}
+# Lookup: FARS race code -> Census category
+# 97 = "Multiple Races, Unspecified" is treated as mixed.
+# 68, 78, 98 are NA because they can't be placed in one of the 5 categories.
+race_lookup <- c(
+  `1`  = "White",
+  `2`  = "Black or African American",
+  `3`  = "American Indian or Alaska Native",
+  `19` = "American Indian or Alaska Native",   # Other Indian (incl. South/Central America)
+  `4`  = "Asian",  `5`  = "Asian",  `7`  = "Asian",
+  `18` = "Asian",  `28` = "Asian",  `48` = "Asian", `68` = "Asian",
+  `6`  = "Native Hawaiian or Other Pacific Islander",
+  `38` = "Native Hawaiian or Other Pacific Islander",
+  `58` = "Native Hawaiian or Other Pacific Islander",
+  `97` = "Multiracial",
+  `78` = NA_character_,   # Asian or Pacific Islander, no specific race
+  `98` = NA_character_,   # Other race
+  `99` = NA_character_,   # Unknown
+  `0`  = NA_character_    # Not a fatality
+)
+```
+
+```{r Hispanic Coding}
+hisp_lookup <- c(
+  `1`  = "Hispanic",
+  `2`  = "Hispanic",
+  `3`  = "Hispanic",
+  `4`  = "Hispanic",
+  `5`  = "Hispanic",
+  `6`  = "Hispanic",
+  `0`  = NA_character_    # Not a fatality
+)
+```
+
 ```{r}
-collapseRace <- function(race_df, keys = c("ST_CASE", "VEH_NO", "PER_NO"))
+collapseRace <- function(race_df,
+                         keys       = c("ST_CASE", "VEH_NO", "PER_NO"),
+                         lookup     = race_lookup,
+                         multi_flag = 1)   # value of MULTRACE meaning "multiple races"
 {
-  # Collapses race.csv to one row per person
-  # =========================================
-  # Inputs
-  # - race_df: raw trimmed race data frame (multiple rows per person)
-  # - keys:    columns that uniquely identify a person
-  # Outputs
-  # - data frame with one row per person and hyphenated RACE and MULTRACE columns
+  # Collapses race.csv to one row per person with a Census race category
+  # =====================================================================
+  # Rules
+  # 1. The race with the lowest ORDER (normally 1) determines the category.
+  # 2. If that race is unknown/unclassifiable (NA, 0, 78, 98, 99) -> NA.
+  #    This takes priority over MULTRACE.
+  # 3. Otherwise the person is "Multiracial" if ANY of these hold:
+  #      - the first race is code 97
+  #      - MULTRACE equals multi_flag on any of their rows
+  #      - their rows map to more than one distinct Census category
+  # 4. Otherwise the category of the first race is used.
   
-  race_df %>%
+  race_df <- race_df %>%
+    mutate(
+      RACE_CAT = unname(lookup[as.character(RACE)])
+    ) %>%
     group_by(across(all_of(keys))) %>%
     summarise(
-      RACE     = collapseCodes(RACE),
-      MULTRACE = collapseCodes(MULTRACE),
-      RACENAME = collapseCodes(RACENAME),
-      .groups  = "drop"
-    )
+      first_cat = RACE_CAT[which.min(ORDER)],
+      n_cats    = n_distinct(RACE_CAT, na.rm = TRUE),
+      any_multi = any(MULTRACE == multi_flag, na.rm = TRUE),
+      RACE_ALL  = collapseCodes(RACE),        # keep all raw codes for checking
+      .groups   = "drop"
+    ) %>%
+    mutate(
+      RACE_CENSUS = case_when(
+        is.na(first_cat)               ~ NA_character_,   # NA beats everything
+        first_cat == "Multiracial"     ~ "Multiracial",
+        any_multi | n_cats > 1         ~ "Multiracial",
+        TRUE                           ~ first_cat
+      )
+    ) %>%
+    select(all_of(keys), RACE_CENSUS, RACE_ALL)
+  
+  return(race_df)
+}
+```
+
+```{r}
+addHispanicOrigin <- function(df, lookup = hisp_lookup)
+{
+  # Replaces "White" with "Hispanic" in RACE_CENSUS when HISPANIC maps to "Hispanic"
+  # ================================================================================
+  # Inputs
+  # - df:     person level data frame with RACE_CENSUS and HISPANIC
+  # - lookup: named vector mapping HISPANIC codes to "Hispanic" (or NA)
+  # Outputs
+  # - df with RACE_CENSUS updated. Only "White" is changed.
+
+  df %>%
+    mutate(
+      .hisp_cat   = unname(lookup[as.character(HISPANIC)]),
+      RACE_CENSUS = if_else(
+        RACE_CENSUS %in% "White" & .hisp_cat %in% "Hispanic",
+        "Hispanic",
+        RACE_CENSUS
+      )
+    ) %>%
+    select(-.hisp_cat)
 }
 ```
 
@@ -425,14 +497,14 @@ mergeYear <- function(df_list, personLVLName = "personLVL.csv") {
   # Step 1: reshape multi-row files to one row per person, in both forms
   drugs_wide <- spreadDrugs(df_list[["drugs.csv"]], keys)
 
-  race_coll  <- collapseRace(df_list[["race.csv"]], keys) %>%
-    rename_with(~ paste0(.x, "_ALL"), .cols = -all_of(keys))
+  race_coll  <- collapseRace(df_list[["race.csv"]], keys)
 
   # Step 2: build and save person level file into the list
   df_list[[personLVLName]] <- df_list[["PERSON.csv"]] %>%
     left_join(df_list[["accident.csv"]], by = "ST_CASE", relationship = "many-to-one") %>%
     left_join(drugs_wide, by = keys, relationship = "one-to-one") %>%
-    left_join(race_coll,  by = keys, relationship = "one-to-one")
+    left_join(race_coll,  by = keys, relationship = "one-to-one") %>%
+    addHispanicOrigin()
 
   # Step 3: joins must not change the number of persons
   stopifnot(nrow(df_list[[personLVLName]]) == nrow(df_list[["PERSON.csv"]]))
@@ -587,7 +659,7 @@ processYears <- function(fileLoc, startYear, endYear) {
                    "ALC_STATUS", "ATST_TYP", "ALC_RES", "HISPANIC")
   drugs_keep <- c("DRUGSPEC", "DRUGMETHOD", "DRUGRES", "DRUGRESNAME", 
                   "DRUGMETHODNAME", "DRUGSPECNAME")
-  race_keep <- c("RACE", "MULTRACE", "RACENAME")
+  race_keep <- c("RACE", "MULTRACE", "RACENAME", "ORDER")
 
   # Map file names to their keep variables
   var_map <- list("accident.csv" = accident_keep,
@@ -613,7 +685,17 @@ processYears <- function(fileLoc, startYear, endYear) {
     bin() %>%
     addDangerMax(weedDanger()) %>%
     addRecMJ() %>%
-    factorize()
+    factorize() %>%
+    mutate(
+         MALE = as.integer(SEX == 1),
+         INJ_SEV = factor(INJ_SEV, levels = 0:4, ordered = TRUE),
+         ALC_RES = ALC_RES / 1000,
+         RUR_URB = as.integer(RUR_URB == 2),
+         STATE = factor(STATE)
+         ) %>%
+    select(-c(ST_CASE, VEH_NO, PER_NO, VE_FORMS, RACE_ALL, rec_mj_access,
+              rec_mj_status, DAY, HOUR, MINUTE, danger_max_drug, 
+              recreational_max, ALC_STATUS, HISPANIC))
 }
 ```
 

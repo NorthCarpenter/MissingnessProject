@@ -14,7 +14,13 @@ library(tidyverse)
 # Import Data
 
 ```{r Read Data}
-crashes <- read.csv("531 Project Data/crashes2023to2024.csv")
+crashes <- read.csv("531 Project Data/crashes2023to2024.csv", row.names = NULL)
+colnames(crashes) <- tolower(colnames(crashes))
+crashes <- crashes %>%
+  # remove the following variables from imputation df
+  select(-c(st_case, veh_no, per_no, ve_forms, race_all, multrace_all, 
+            rec_mj_access, rec_mj_status, day, hour, minute, danger_max_drug, 
+            recreational_max, alc_status))
 ```
 
 # Missingness Summary
