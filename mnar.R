@@ -1,17 +1,20 @@
 library(tidyverse)
 library(mice)
 
+# set-up
+#####################################
+
 crashes <- read.csv("531 Project Data/crashes2023to2024.csv", row.names = NULL)
-colnames(crashes) <- tolower(colnames(crashes))
+colnames(crashes) <- tolower(colnames(crashes)) # i don't like upper-case colnames...
 
 imp_df <- crashes %>%
   # remove the following variables from imputation df
-  select(-c(x, st_case, veh_no, per_no, ve_forms, race_all, rec_mj_access, rec_mj_status, day, hour, minute, danger_max_drug, recreational_max, alc_status))
+  select(-c(x, sex))
 
 imp_df <- imp_df %>%
   mutate(
     across(
-      c(sex, per_typ, drugs, drinking, atst_typ, state,
+      c(male, per_typ, drugs, drinking, atst_typ, state,
         month, year, day_week, route, rur_urb, weather, lgt_cond,
         race_census, six_hour_bin, danger_majority_max, rec_mj_legal),
       as.factor
@@ -21,32 +24,48 @@ imp_df <- imp_df %>%
 
 ini  <- mice(imp_df, maxit = 0, printFlag = FALSE)
 meth <- ini$method
-pred <- ini$predictorMatrix
+pred <- quickpred(
+  imp_df,
+  mincor = 0.1,
+  include = c("danger_majority_max", "rec_mj_legal", "rur_urb", "male", "age")
+)
 
 meth[c("age", "alc_res")] <- "pmm"
 # binary variables
-meth[c("drugs", "drinking", "sex", "danger_majority_max")] <- "logreg"
+meth[c("drugs", "drinking", "male", "danger_majority_max", "rur_urb")] <- "logreg"
 # nominal variables
-meth[c("atst_typ", "route", "weather", "race_census", "six_hour_bin", "day_week", "lgt_cond", "rur_urb")] <- "polyreg"
+meth[c("atst_typ", "route", "weather", "race_census", "six_hour_bin", "lgt_cond")] <- "polyreg"
 # ordinal variables
 meth[c("inj_sev")] <- "polr"
+# small amount of missingness
+meth[c("per_typ", "inj_sev", "route", "weather", "lgt_cond", "six_hour_bin")] <- "cart"
+# switch all polyreg & polr to cart
+meth[meth %in% c("polyreg", "polr")] <- "cart"
+
+# MAR imputation
+#####################################
 
 imp_mar <- futuremice(
   imp_df,
-  m = 5,
-  maxit = 5,
+  m = 10,
+  maxit = 10,
   method = meth,
   n.core = 5,
   predictorMatrix = pred,
-  parallelseed = 531,
-  printFlag = FALSE,
-  nnet.MaxNWts = 5000
+  parallelseed = 531
 )
 
-plot(imp_mar)
+saveRDS(imp_mar, "results/imp_mar.rds")
 
-fit_mar <- with(imp_mar, glm(danger_majority_max ~ rec_mj_legal + rur_urb + sex + age, family = binomial))
+png("figures/impute-mar-full.png", width = 6, height = 4, units = "in", res = 300)
+print(plot(imp_mar))
+dev.off()
+
+fit_mar <- with(imp_mar, glm(danger_majority_max ~ rec_mj_legal + rur_urb + male + age, family = binomial))
 summary(pool(fit_mar), conf.int = TRUE)
+
+# MNAR Imputation
+#####################################
 
 mice.impute.logreg_mnar <- function(y, ry, x, wy = NULL, delta = 0, ...) {
   if (is.null(wy)) wy <- !ry
@@ -75,39 +94,36 @@ mice.impute.logreg_mnar <- function(y, ry, x, wy = NULL, delta = 0, ...) {
   factor(ifelse(runif(sum(wy)) < p, lev[2], lev[1]), levels = lev)
 }
 
-deltas <- c(-1, -0.5, 0, 0.5, 1)  # Log-odds shifts (not multiplied by sd)
-meth["danger_majority_max"] <- "logreg_mnar"
+deltas <- c(-1, -0.5, 0, 0.5, 1)  # log-odds shifts
+ry <- !is.na(imp_df$danger_majority_max)
 
-mnar_results <- map(seq_along(deltas), function(idx) {
-  d <- deltas[idx]
-  
-  imp_d <- futuremice(
-    imp_df,
-    m = 5,
-    maxit = 10,
-    method = meth,
-    predictorMatrix = pred,
-    n.core = 5,
-    delta = d,
-    parallelseed = 100 + idx,
-    printFlag = FALSE,
-    nnet.MaxNWts = 5000
-  )
-  
-  # fit glm on each of the m completed datasets
-  fits <- complete(imp_d, action = "all") %>%
+mnar_results <- map(deltas, function(d) {
+  fits <- complete(imp_mar, action = "all") %>%
     map(\(dat) {
-      with(dat, glm(danger_majority_max ~ rec_mj_legal + rur_urb + sex + age, family = binomial))
-      })
+      # Use the same predictors mice used for danger_majority_max
+      x <- model.matrix(~ rec_mj_legal + rur_urb + male + age + drugs + drinking + inj_sev, data = dat)[, -1]
+      
+      dat$danger_majority_max[!ry] <- mice.impute.logreg_mnar(
+        y = imp_df$danger_majority_max,
+        ry = ry,
+        x = x,
+        delta = d
+      )
+      
+      glm(danger_majority_max ~ rec_mj_legal + rur_urb + male + age, data = dat, family = binomial)
+    })
   
-  # pool estimates!
   summary(pool(fits), conf.int = TRUE) %>%
     mutate(delta = d) %>%
     select(delta, term, estimate, std.error, conf.low, conf.high, p.value)
 }) %>%
   list_rbind()
 
-mnar_results %>% filter(str_detect(term, "^rec_mj_legal"))
+mnar_results %>%
+  filter(str_detect(term, "^rec_mj_legal")) %>%
+  saveRDS("results/rec_mj_legal_imp_mnar.rds")
+
+saveRDS(mnar_results, "results/imp_mnar.rds")
 
 mnar_results %>%
   filter(str_detect(term, "^rec_mj_legal")) %>%
@@ -118,10 +134,10 @@ mnar_results %>%
   geom_point(size = 2) +
   labs(
     title = "Sensitivity of Weed Legalisation Effect to Drug test missingness",
-    x = expression(delta ~ "(log odds shift for missing drug tests)"),
+    x = expression(delta ~ "(log odds shift for relative drug toxicity)"),
     y = "Estimated Legal Weed Coefficient (95% CI)"
   ) +
   theme_minimal()
 
-
+ggsave("figures/mnar-full.png", width = 6, height = 4, units = "in")
 
