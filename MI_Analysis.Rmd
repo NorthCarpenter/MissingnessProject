@@ -30,8 +30,21 @@ miss_labels <- c("Not Reported",
 drivers <- drivers |> 
   select(-c(X, ST_CASE, VEH_NO, PER_NO, DAY, MINUTE, RACENAME_ALL, rec_mj_status, rec_mj_legal, recreational_max)) |> 
   rename(Y = danger_majority_max, L = rec_mj_access) |> 
-  mutate(Y = ifelse(danger_max_drug %in% miss_labels, NA, Y)) |> 
-  select(-danger_max_drug) |> 
+  mutate(Y = ifelse(danger_max_drug %in% miss_labels, NA, Y), # binary
+         MALE = as.integer(SEX == 1),
+         DRUGS = ifelse(DRUGS==8, NA, DRUGS), # binary
+         DRINKING = ifelse(DRINKING==8, NA, DRINKING), # binary
+         INJ_SEV = ifelse(INJ_SEV %in% c(5, 6), NA, INJ_SEV),
+         INJ_SEV = factor(INJ_SEV, levels = 0:4, ordered = TRUE),
+         ALC_STATUS = ifelse(ALC_STATUS==8, NA, ALC_STATUS),
+         ATST_TYP = ifelse(ATST_TYP %in% c(98, 95), NA, ATST_TYP),
+         BAC = ifelse(ALC_RES %in% c(995, 996, 997, 998), NA, ALC_RES / 1000),
+         HISPANIC = ifelse(HISPANIC %in% c(0, 97), NA, HISPANIC),
+         URBAN = ifelse(RUR_URB %in% c(6, 8), NA, as.integer(RUR_URB == 2)),
+         MULTRACE = ifelse(MULTRACE_ALL == 7, NA, MULTRACE_ALL),
+         STATE = factor(STATE)
+         ) |> 
+  select(-c(danger_max_drug, SEX, ALC_RES, RUR_URB, MULTRACE_ALL, ALC_STATUS)) |> 
   relocate(Y, L)
 ```
 
@@ -43,35 +56,38 @@ drivers <- drivers |>
 lapply(drivers, function(x) sort(unique(x), na.last = TRUE))
 ```
 
-Codes follow the FARS 2023–2024 documentation (NHTSA). In this data, the "Reported as Unknown" codes (9 / 99 / 999) have already been converted to `NA`.
+```{r}
+lapply(drivers, function(x) mean(is.na(x)))
+```
+
+## Variable legend
+
+Codes follow the FARS 2023–2024 documentation (NHTSA). "Not reported," "unknown," "redacted," and "not applicable" codes have been converted to `NA`; the `NA` column notes which original codes became `NA`.
 
 | Variable | Description | Codes present in data |
-|------------------------|------------------------|------------------------|
-| `Y` | Outcome (derived by our group, not in FARS) | 0, 1, `NA` (missing drug test result) |
-| `L` | Recreational marijuana access (derived by our group, not in FARS) | 0, 1 |
-| `AGE` | Age in years | 0 = less than 1 year; 1–119 = years |
-| `SEX` | Sex | 1 = Male; 2 = Female |
-| `PER_TYP` | Person type | 1 = Driver of a motor vehicle in transport; 2 = Passenger of a motor vehicle in transport; 3 = Occupant of a motor vehicle not in transport; 4 = Occupant of a non-motor vehicle transport device; 5 = Pedestrian; 6 = Bicyclist; 7 = Other pedalcyclist; 8 = Person on a personal conveyance; 10 = Person in/on a building |
-| `INJ_SEV` | Injury severity (KABCO) | 0 = No apparent injury (O); 1 = Possible injury (C); 2 = Suspected minor injury (B); 3 = Suspected serious injury (A); 4 = Fatal injury (K); 5 = Injured, severity unknown; 6 = Died before the crash |
-| `DRUGS` | Police-reported drug involvement | 0 = No; 1 = Yes; 8 = Not reported |
-| `DRINKING` | Police-reported alcohol involvement | 0 = No; 1 = Yes; 8 = Not reported |
-| `ALC_STATUS` | Alcohol test status | 0 = Test not given; 2 = Test given; 8 = Not reported |
-| `ATST_TYP` | Alcohol test type | 0 = Test not given; 1 = Blood; 2 = Breath test (AC); 3 = Urine; 4 = Vitreous; 5 = Blood plasma/serum; 6 = Blood clot; 7 = Liver; 8 = Other test type; 10 = Preliminary breath test (PBT); 11 = Breath test, unknown type; 95 = Not reported; 98 = Unknown test type |
-| `ALC_RES` | Alcohol test result | 0–939 = BAC $\times$ 1000, i.e. $\text{BAC} = \texttt{ALC\_RES}/1000$ (g/dL); 940 = BAC $\ge 0.94$; 995 = Not reported; 996 = Test not given; 997 = Test performed, results unknown; 998 = Positive reading with no actual value |
-| `HISPANIC` | Hispanic origin (from the death certificate; fatalities only) | 0 = Not a fatality (not applicable); 1 = Mexican; 2 = Puerto Rican; 3 = Cuban; 4 = Central or South American; 5 = European Spanish; 6 = Hispanic, origin not specified or other; 7 = Non-Hispanic; 97 = Redacted |
-| `VE_FORMS` | Number of motor vehicles in transport involved in the crash | Count, 1–35 |
-| `STATE` | State (GSA code) | 50 states + DC (1 = Alabama … 56 = Wyoming) |
+|----|----|----|
+| `Y` | Outcome: hard-drug positive (derived by our group, not in FARS) | 0 = Not hard-drug positive; 1 = Hard-drug positive; `NA` = Drug test result missing |
+| `L` | Recreational marijuana access (derived by our group, not in FARS) | 0 = No; 1 = Yes |
+| `AGE` | Age in years | 0 = Less than 1 year; 1–119 = Years; `NA` = Not reported / unknown (998, 999) |
+| `PER_TYP` | Person type | 1 = Driver of a motor vehicle in transport; 2 = Passenger of a motor vehicle in transport; 3 = Occupant of a motor vehicle not in transport; 4 = Occupant of a non-motor vehicle transport device; 5 = Pedestrian; 6 = Bicyclist; 7 = Other pedalcyclist; 8 = Person on a personal conveyance; 10 = Person in/on a building; `NA` = Unknown type (9, 19) |
+| `INJ_SEV` | Injury severity (KABCO), ordered factor 0 \< 1 \< 2 \< 3 \< 4 | 0 = No apparent injury (O); 1 = Possible injury (C); 2 = Suspected minor injury (B); 3 = Suspected serious injury (A); 4 = Fatal injury (K); `NA` = Injured, severity unknown (5), died before the crash (6), or unknown (9) |
+| `DRUGS` | Police-reported drug involvement | 0 = No; 1 = Yes; `NA` = Not reported (8) / unknown (9) |
+| `DRINKING` | Police-reported alcohol involvement | 0 = No; 1 = Yes; `NA` = Not reported (8) / unknown (9) |
+| `ATST_TYP` | Alcohol test type | 0 = Test not given; 1 = Blood; 2 = Breath test (AC); 3 = Urine; 4 = Vitreous; 5 = Blood plasma/serum; 6 = Blood clot; 7 = Liver; 8 = Other test type; 10 = Preliminary breath test (PBT); 11 = Breath test, unknown type; `NA` = Not reported (95), unknown test type (98), unknown if tested (99) |
+| `HISPANIC` | Hispanic origin (from the death certificate; fatalities only) | 1 = Mexican; 2 = Puerto Rican; 3 = Cuban; 4 = Central or South American; 5 = European Spanish; 6 = Hispanic, origin not specified or other; 7 = Non-Hispanic; `NA` = Not a fatality (0), redacted (97), unknown (99) |
+| `VE_FORMS` | Number of motor vehicles in transport | Count, 1–35 (legally parked vehicles not included) |
+| `STATE` | State (FIPS code), factor | 50 states + DC; codes 1–56 with gaps (3, 7, 14, 43, 52 unused); 11 = DC, 56 = Wyoming |
 | `MONTH` | Crash month | 1–12 |
-| `YEAR` | Crash year | 2023, 2024 |
-| `HOUR` | Crash hour | 0–23 (0 = 12:00–12:59 am) |
-| `DAY_WEEK` | Day of week | 1 = Sunday; 2 = Monday; 3 = Tuesday; 4 = Wednesday; 5 = Thursday; 6 = Friday; 7 = Saturday |
-| `ROUTE` | Route signing (collapsed by our group from the FARS codes) | highway; interstate; local; other; unsigned |
-| `RUR_URB` | Rural/urban classification | 1 = Rural; 2 = Urban; 6 = Trafficway not in state inventory; 8 = Not reported |
-| `WEATHER` | Atmospheric condition (collapsed by our group from the FARS codes) | clear; cloudy; fog; frozen_precip; other; rain |
-| `RACE_ALL` | Race (from the death certificate; fatalities only), multiple codes separated by `;` | 0 = Not a fatality (not applicable); 1 = White; 2 = Black or African American; 3 = North American Indian or Alaska Native; 4 = Chinese; 5 = Japanese; 6 = Native Hawaiian; 7 = Filipino; 18 = Asian Indian; 19 = Other Indian (South/Central America, etc.); 28 = Korean; 38 = Samoan; 48 = Vietnamese; 58 = Guamanian or Chamorro; 68 = Other Asian or Pacific Islander; 78 = Asian or Pacific Islander, no specific race; 96 = Redacted; 97 = Multiple races unspecified; 98 = Other race; 99 = Unknown |
-| `MULTRACE_ALL` | Multiple race indicator | 0 = No; 1 = Yes; 7 = Redacted |
-
-**Non-substantive codes still stored as numbers (recode before modeling):** `DRUGS`, `DRINKING`, `ALC_STATUS`, `RUR_URB` = 8; `ATST_TYP` = 95, 98; `ALC_RES` = 995–998. `HISPANIC` = 0, `RACE_ALL` = 0 and `ALC_RES` = 996 mean "not applicable / not tested," not missing at random.
+| `YEAR` | Crash year | 2023; 2024 |
+| `HOUR` | Crash hour | 0–23; `NA` = Unknown (99) |
+| `DAY_WEEK` | Day of week | 1 = Sunday … 7 = Saturday |
+| `ROUTE` | Route signing (grouped by our group from 14 FARS codes) | `interstate`; `highway`; `local`; `unsigned`; `other`; `NA` = Not reported / unknown |
+| `WEATHER` | Atmospheric condition (grouped by our group from 13 FARS codes) | `clear`; `cloudy`; `rain`; `fog`; `frozen_precip`; `other`; `NA` = Not reported / unknown |
+| `RACE_ALL` | Race (from the death certificate; fatalities only), codes separated by `;` | Raw FARS codes: 0 = Not a fatality; 1 = White; 2 = Black or African American; 3 = American Indian or Alaska Native; 4 = Chinese; 5 = Japanese; 6 = Native Hawaiian; 7 = Filipino; 18 = Asian Indian; 19 = Other Indian (South/Central America); 28 = Korean; 38 = Samoan; 48 = Vietnamese; 58 = Guamanian or Chamorro; 68 = Other Asian or Pacific Islander; 78 = Asian or Pacific Islander, no specific race; 96 = Redacted; 97 = Multiple races unspecified; 98 = Other race; 99 = Unknown |
+| `MALE` | Sex (recoded from `SEX`) | 0 = Female; 1 = Male; `NA` = Not reported / unknown (8, 9) |
+| `BAC` | Blood alcohol concentration, g/dL (from `ALC_RES`) | $\text{BAC} = \texttt{ALC\_RES}/1000$, range 0–0.94 (0.94 = BAC $\ge 0.94$); `NA` = Not reported (995), test not given (996), result unknown (997), positive with no value (998), unknown if tested (999) |
+| `URBAN` | Urban location (recoded from `RUR_URB`) | 0 = Rural; 1 = Urban; `NA` = Not in state inventory (6), not reported (8), unknown (9) |
+| `MULTRACE` | Multiple-race indicator (from `MULTRACE_ALL`; fatalities only) | 0 = No; 1 = Yes; `NA` = Redacted (7) |
 
 # Goal
 
