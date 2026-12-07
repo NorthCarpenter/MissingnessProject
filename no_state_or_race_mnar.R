@@ -6,7 +6,7 @@ colnames(crashes) <- tolower(colnames(crashes))
 
 imp_df <- crashes %>%
   # remove the following variables from imputation df
-  select(-c(x, state, st_case, veh_no, per_no, ve_forms, race_all, multrace_all, rec_mj_access, rec_mj_status, day, hour, minute, danger_max_drug, recreational_max, alc_status, racename_all, hispanic))
+  select(-c(x, state, st_case, veh_no, per_no, ve_forms, race_all, rec_mj_access, rec_mj_status, day, hour, minute, danger_max_drug, recreational_max, alc_status, racename_all, hispanic))
 
 imp_df <- imp_df %>%
   mutate(

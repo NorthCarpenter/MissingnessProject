@@ -65,7 +65,7 @@ lapply(drivers, function(x) mean(is.na(x)))
 Codes follow the FARS 2023–2024 documentation (NHTSA). "Not reported," "unknown," "redacted," and "not applicable" codes have been converted to `NA`; the `NA` column notes which original codes became `NA`.
 
 | Variable | Description | Codes present in data |
-|----|----|----|
+|------------------------|------------------------|------------------------|
 | `Y` | Outcome: hard-drug positive (derived by our group, not in FARS) | 0 = Not hard-drug positive; 1 = Hard-drug positive; `NA` = Drug test result missing |
 | `L` | Recreational marijuana access (derived by our group, not in FARS) | 0 = No; 1 = Yes |
 | `AGE` | Age in years | 0 = Less than 1 year; 1–119 = Years; `NA` = Not reported / unknown (998, 999) |
@@ -93,7 +93,9 @@ Codes follow the FARS 2023–2024 documentation (NHTSA). "Not reported," "unknow
 
 Estimate $$
 \psi = \frac{P(Y = 1 \mid L = 1)}{P(Y = 1 \mid L = 0)}
-$$ with multiple imputation by chained equations (FCS, `mice`), assuming the drug-test results are MAR given the variables in the imputation model:
+$$
+
+with multiple imputation by chained equations (FCS, `mice`), assuming the drug-test results are MAR given the variables in the imputation model:
 
 $$
 P(R = 1 \mid Y, V) = P(R = 1 \mid V).
@@ -116,17 +118,20 @@ str(drivers)
 ```
 
 ```{r}
-meth <- make.method(drivers)  
-
-pred <- make.predictorMatrix(drivers)
-pred[, "STATE"] <- 0
-pred["Y", "STATE"] <- 1
-
-imp <- mice(drivers, method = meth, predictorMatrix = pred,
-            m = 20, maxit = 10, seed = 1, printFlag = TRUE)
+imp <- futuremice(drivers, m = 20, maxit = 10, seed = 1, printFlag = TRUE)
 ```
 
-# 2. Analysis
+------------------------------------------------------------------------
+
+# 2. Exploratory Analysis
+
+```{r}
+
+```
+
+------------------------------------------------------------------------
+
+# 3. Statistical Analysis
 
 ```{r}
 # --- one analysis: log-binomial Y ~ L, state-clustered SE ---
