@@ -44,9 +44,8 @@ imp_mar <- futuremice(
 
 plot(imp_mar)
 
-fit_mar <- with(imp_mar, glm(danger_majority_max ~ rec_mj_access + rur_urb + sex + age + day_week, family = binomial))
+fit_mar <- with(imp_mar, glm(danger_majority_max ~ rec_mj_access + rur_urb + sex + age, family = binomial))
 summary(pool(fit_mar), conf.int = TRUE)
-
 
 
 
