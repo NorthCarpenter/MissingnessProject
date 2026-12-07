@@ -40,7 +40,7 @@ imp_mar <- futuremice(
   predictorMatrix = pred,
   parallelseed = 531,
   printFlag = FALSE,
-  MaxNWts = 5000
+  nnet.MaxNWts = 5000
 )
 
 plot(imp_mar)
@@ -90,8 +90,8 @@ mnar_results <- map(seq_along(deltas), function(idx) {
     n.core = 5,
     delta = d,
     parallelseed = 100 + idx,
-    printFlag = TRUE,
-    MaxNWts = 5000
+    printFlag = FALSE,
+    nnet.MaxNWts = 5000
   )
   
   # fit glm on each of the m completed datasets
