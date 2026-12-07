@@ -1,5 +1,6 @@
 library(tidyverse)
 library(mice)
+set.seed(531)
 
 # set-up
 #####################################
