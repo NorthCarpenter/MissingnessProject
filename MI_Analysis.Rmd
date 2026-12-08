@@ -5,89 +5,21 @@ date: "`r Sys.Date()`"
 output: pdf_document
 ---
 
+```{=html}
+<!--
+EDITING MARKERS (delete this block when done)
+  **[TODO]**   = section or step still to write / run
+  **[CITE]**   = claim that needs a citation or evidence
+  **[CHECK]**  = possible error or inconsistency to verify
+-->
+```
+
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(sandwich)
 library(mice)
 library(tidyverse)
 ```
-
-# Data Cleaning
-
-```{r}
-drivers <- read.csv("531 Project Data/crashes2023to2024.csv", row.names = NULL)
-```
-
-```{r}
-miss_labels <- c("Not Reported",
-                 "Reported as Unknown if Tested for Drugs",
-                 "Test Not Given",
-                 "Tested for Drugs, Drugs Detected, Type Unknown/Positive",
-                 "Tested for Drugs, Results Unknown")
-```
-
-```{r}
-drivers <- drivers |> 
-  select(-c(X, ST_CASE, VEH_NO, PER_NO, DAY, MINUTE, RACENAME_ALL, rec_mj_status, rec_mj_legal, recreational_max)) |> 
-  rename(Y = danger_majority_max, L = rec_mj_access) |> 
-  mutate(Y = ifelse(danger_max_drug %in% miss_labels, NA, Y), # binary
-         MALE = as.integer(SEX == 1),
-         DRUGS = ifelse(DRUGS==8, NA, DRUGS), # binary
-         DRINKING = ifelse(DRINKING==8, NA, DRINKING), # binary
-         INJ_SEV = ifelse(INJ_SEV %in% c(5, 6), NA, INJ_SEV),
-         INJ_SEV = factor(INJ_SEV, levels = 0:4, ordered = TRUE),
-         ALC_STATUS = ifelse(ALC_STATUS==8, NA, ALC_STATUS),
-         ATST_TYP = ifelse(ATST_TYP %in% c(98, 95), NA, ATST_TYP),
-         BAC = ifelse(ALC_RES %in% c(995, 996, 997, 998), NA, ALC_RES / 1000),
-         HISPANIC = ifelse(HISPANIC %in% c(0, 97), NA, HISPANIC),
-         URBAN = ifelse(RUR_URB %in% c(6, 8), NA, as.integer(RUR_URB == 2)),
-         MULTRACE = ifelse(MULTRACE_ALL == 7, NA, MULTRACE_ALL),
-         STATE = factor(STATE)
-         ) |> 
-  select(-c(danger_max_drug, SEX, ALC_RES, RUR_URB, MULTRACE_ALL, ALC_STATUS)) |> 
-  relocate(Y, L)
-```
-
-------------------------------------------------------------------------
-
-# Variable Legend
-
-```{r}
-lapply(drivers, function(x) sort(unique(x), na.last = TRUE))
-```
-
-```{r}
-lapply(drivers, function(x) mean(is.na(x)))
-```
-
-## Variable legend
-
-Codes follow the FARS 2023–2024 documentation (NHTSA). "Not reported," "unknown," "redacted," and "not applicable" codes have been converted to `NA`; the `NA` column notes which original codes became `NA`.
-
-| Variable | Description | Codes present in data |
-|------------------------|------------------------|------------------------|
-| `Y` | Outcome: hard-drug positive (derived by our group, not in FARS) | 0 = Not hard-drug positive; 1 = Hard-drug positive; `NA` = Drug test result missing |
-| `L` | Recreational marijuana access (derived by our group, not in FARS) | 0 = No; 1 = Yes |
-| `AGE` | Age in years | 0 = Less than 1 year; 1–119 = Years; `NA` = Not reported / unknown (998, 999) |
-| `PER_TYP` | Person type | 1 = Driver of a motor vehicle in transport; 2 = Passenger of a motor vehicle in transport; 3 = Occupant of a motor vehicle not in transport; 4 = Occupant of a non-motor vehicle transport device; 5 = Pedestrian; 6 = Bicyclist; 7 = Other pedalcyclist; 8 = Person on a personal conveyance; 10 = Person in/on a building; `NA` = Unknown type (9, 19) |
-| `INJ_SEV` | Injury severity (KABCO), ordered factor 0 \< 1 \< 2 \< 3 \< 4 | 0 = No apparent injury (O); 1 = Possible injury (C); 2 = Suspected minor injury (B); 3 = Suspected serious injury (A); 4 = Fatal injury (K); `NA` = Injured, severity unknown (5), died before the crash (6), or unknown (9) |
-| `DRUGS` | Police-reported drug involvement | 0 = No; 1 = Yes; `NA` = Not reported (8) / unknown (9) |
-| `DRINKING` | Police-reported alcohol involvement | 0 = No; 1 = Yes; `NA` = Not reported (8) / unknown (9) |
-| `ATST_TYP` | Alcohol test type | 0 = Test not given; 1 = Blood; 2 = Breath test (AC); 3 = Urine; 4 = Vitreous; 5 = Blood plasma/serum; 6 = Blood clot; 7 = Liver; 8 = Other test type; 10 = Preliminary breath test (PBT); 11 = Breath test, unknown type; `NA` = Not reported (95), unknown test type (98), unknown if tested (99) |
-| `HISPANIC` | Hispanic origin (from the death certificate; fatalities only) | 1 = Mexican; 2 = Puerto Rican; 3 = Cuban; 4 = Central or South American; 5 = European Spanish; 6 = Hispanic, origin not specified or other; 7 = Non-Hispanic; `NA` = Not a fatality (0), redacted (97), unknown (99) |
-| `VE_FORMS` | Number of motor vehicles in transport | Count, 1–35 (legally parked vehicles not included) |
-| `STATE` | State (FIPS code), factor | 50 states + DC; codes 1–56 with gaps (3, 7, 14, 43, 52 unused); 11 = DC, 56 = Wyoming |
-| `MONTH` | Crash month | 1–12 |
-| `YEAR` | Crash year | 2023; 2024 |
-| `HOUR` | Crash hour | 0–23; `NA` = Unknown (99) |
-| `DAY_WEEK` | Day of week | 1 = Sunday … 7 = Saturday |
-| `ROUTE` | Route signing (grouped by our group from 14 FARS codes) | `interstate`; `highway`; `local`; `unsigned`; `other`; `NA` = Not reported / unknown |
-| `WEATHER` | Atmospheric condition (grouped by our group from 13 FARS codes) | `clear`; `cloudy`; `rain`; `fog`; `frozen_precip`; `other`; `NA` = Not reported / unknown |
-| `RACE_ALL` | Race (from the death certificate; fatalities only), codes separated by `;` | Raw FARS codes: 0 = Not a fatality; 1 = White; 2 = Black or African American; 3 = American Indian or Alaska Native; 4 = Chinese; 5 = Japanese; 6 = Native Hawaiian; 7 = Filipino; 18 = Asian Indian; 19 = Other Indian (South/Central America); 28 = Korean; 38 = Samoan; 48 = Vietnamese; 58 = Guamanian or Chamorro; 68 = Other Asian or Pacific Islander; 78 = Asian or Pacific Islander, no specific race; 96 = Redacted; 97 = Multiple races unspecified; 98 = Other race; 99 = Unknown |
-| `MALE` | Sex (recoded from `SEX`) | 0 = Female; 1 = Male; `NA` = Not reported / unknown (8, 9) |
-| `BAC` | Blood alcohol concentration, g/dL (from `ALC_RES`) | $\text{BAC} = \texttt{ALC\_RES}/1000$, range 0–0.94 (0.94 = BAC $\ge 0.94$); `NA` = Not reported (995), test not given (996), result unknown (997), positive with no value (998), unknown if tested (999) |
-| `URBAN` | Urban location (recoded from `RUR_URB`) | 0 = Rural; 1 = Urban; `NA` = Not in state inventory (6), not reported (8), unknown (9) |
-| `MULTRACE` | Multiple-race indicator (from `MULTRACE_ALL`; fatalities only) | 0 = No; 1 = Yes; `NA` = Redacted (7) |
 
 # Goal
 
@@ -101,37 +33,248 @@ $$
 P(R = 1 \mid Y, V) = P(R = 1 \mid V).
 $$
 
-# 0. Missing Data Summary
+------------------------------------------------------------------------
+
+# 1. Data Cleaning
+
+```{r}
+fars <- read.csv("531 Project Data/crashes2023to2024.csv", row.names = NULL) |>
+  select(-c(X, SEX)) |>
+  rename_with(tolower) |>
+  rename(Y = danger_majority_max, L = rec_mj_legal, timeday = six_hour_bin,
+         race = race_census, urban = rur_urb, test_type = atst_typ, bac = alc_res) |>
+  mutate(bac = case_when(
+    test_type == "0" ~ "not tested",
+    bac == 0         ~ "tested, 0",
+    bac < 0.08       ~ "tested, under 0.08",
+    bac >= 0.08      ~ "tested, 0.08+"
+  )) |>
+  mutate(
+    across(
+      c(per_typ, drugs, drinking, test_type, state, male,
+        month, year, day_week, route, urban, weather, lgt_cond,
+        race, timeday, bac, Y, L),
+      as.factor
+    ),
+    inj_sev = ordered(inj_sev)
+  ) |>
+  relocate(Y, L)
+```
+
+```{r}
+# check that all variables are factors if categorical, and sensical
+lapply(fars, function(x) sort(unique(x), na.last = TRUE))
+```
+
+------------------------------------------------------------------------
+
+# 2. Exploratory Analysis of Missingness
+
+```{r}
+# Missingness indicator for Y
+fars$Y_missing <- is.na(fars$Y)
+```
+
+## 2.1 Missingness per variable
 
 ```{r}
 data.frame(
-  n_missing   = colSums(is.na(drivers)),
-  pct_missing = round(100 * colMeans(is.na(drivers)), 1)
-) |> 
+  n_missing   = colSums(is.na(fars)),
+  pct_missing = round(100 * colMeans(is.na(fars)), 1)
+) |>
   dplyr::arrange(dplyr::desc(n_missing))
 ```
 
-# 1. Imputation data
-
 ```{r}
-str(drivers)
+imp_vars <- c("Y", "L", "age", "inj_sev", "drugs", "drinking", "bac", "male",
+              "urban", "route", "weather", "timeday", "year", "state")
+
+# % observed on every variable in the imputation set
+round(100 * mean(complete.cases(fars[imp_vars])), 1)
+
+# % a complete-case analysis of Y ~ L would keep
+round(100 * mean(complete.cases(fars[c("Y", "L")])), 1)
 ```
 
+Table 1 reports the proportion of missing values for each variable. The outcome $Y$ has the most missingness: 72.2% of observations have no drug-test result. Several auxiliary variables are also heavily missing, most notably **`drugs`** (61.5%), `drinking` (52.8%)**,** and **`bac`** (17.1%). All remaining variables are under 5% missing (they will still be imputed, but do not need carefully specified imputation models). Only 12.6% of rows are observed on every variable, and a complete-case analysis of `Y~L` would still discard most of the sample.
+
+Several auxiliary variables are themselves incomplete. Imputing them retains these rows, but an imputed auxiliary adds no information beyond the variables used to impute it. An auxiliary therefore strengthens the plausibility of the MAR assumption for $Y$ only among drivers for whom it is observed. Table \_\_ (Section 2.5) reports the proportion of drivers with $Y$ missing who have each auxiliary observed. Where a key auxiliary such as drugs is missing, the plausibility of MAR rests on the remaining variables. We therefore select auxiliary variables based on both their association with the missingness of $Y$ (Section 2.3) and their availability among rows with $Y$ missing (Section 2.5).
+
+## 2.3 Missingness of Y by covariate level
+
 ```{r}
-imp <- futuremice(drivers, m = 20, maxit = 10, seed = 1, printFlag = TRUE)
+# ---- Age: one standardized mean difference ----
+age_miss <- fars$age[fars$Y_missing]
+age_obs  <- fars$age[!fars$Y_missing]
+
+smd_age <- (mean(age_miss, na.rm = TRUE) - mean(age_obs, na.rm = TRUE)) /
+  sqrt((sd(age_miss, na.rm = TRUE)^2 + sd(age_obs, na.rm = TRUE)^2) / 2)
+round(smd_age, 2)
+
+# ---- Categorical: one SMD per level ----
+smd_table <- function(v) {
+  p <- prop.table(table(fars[[v]], fars$Y_missing), margin = 2)
+  p_obs  <- p[, "FALSE"]
+  p_miss <- p[, "TRUE"]
+  smd <- (p_miss - p_obs) / sqrt((p_miss * (1 - p_miss) + p_obs * (1 - p_obs)) / 2)
+  round(cbind(observed = p_obs, missing = p_miss, smd = smd), 2)
+}
+
+cat_vars <- c("inj_sev", "drugs", "drinking", "test_type", "male", "urban",
+              "route", "weather", "timeday", "year", "bac")
+
+for (v in cat_vars) {
+  print(v)
+  print(smd_table(v))
+}
 ```
+
+**[TODO]** Interpret the SMDs (which variables have $|\text{SMD}| > 0.2$, and in which direction).
+
+**[TODO]** Optional: repeat within each level of `L`.
+
+## Missingness of Y by state
+
+```{r}
+state_miss <- fars %>%
+  group_by(state, L) %>%
+  summarise(n = n(),
+            pct_missing = round(100 * mean(Y_missing), 1)) %>%
+  arrange(pct_missing)
+
+# Summary of the 51 percentages
+summary(state_miss$pct_missing)
+
+# The 5 lowest and 5 highest states
+head(state_miss, 5)
+tail(state_miss, 5)
+
+# Optional: one dot per state
+ggplot(state_miss, aes(x = pct_missing, y = reorder(state, pct_missing), colour = L)) +
+  geom_point() +
+  labs(x = "% with Y missing", y = "State")
+
+```
+
+As suspected, we see that missingness of Y varies greatly by state, indicating different drug markets or survey response strictness. In particular, Montana (31), has the lowest rate of missingness of Y due to a statewide testing system, and frequently. test surviving drivers, while Nebraska (30) has a decentralized coroner system and does not frequently test survivors (claim?).
+
+**[CHECK]** FIPS codes: 30 = Montana, 31 = Nebraska. The numbers in the paragraph appear swapped.
+
+**[CITE]** Montana's statewide testing system and testing of surviving drivers; Nebraska's decentralized coroner system.
+
+## 2.5 Influx and outflux
+
+```{r}
+imp_vars <- c("Y", "L", "age", "inj_sev", "drugs", "drinking", "bac", "male",
+              "urban", "route", "weather", "timeday", "year", "state")
+
+fl <- flux(fars[imp_vars])
+round(fl[c("Y", "inj_sev", "drugs", "drinking", "bac", "male", "age", "state"), ], 2)
+
+# Simpler, Y-specific version: % observed among drivers missing Y
+# [CHECK] `high_smd` is not defined anywhere in this file
+round(100 * colMeans(!is.na(fars[fars$Y_missing, high_smd[-1]])), 1)
+```
+
+We look at the influx and outflux for the variables with \|SMD\|\>0.2. Notice, Y has a high influx, which indicates it has high imputability... (finish)
+
+**[TODO]** Finish this paragraph.
+
+We drop the test_type because it is highly collinear with bac!
+
+**[TODO]** Point to the evidence (the `test_type` and `bac` rows of the SMD table in 2.3).
+
+## 2.6 Positivity
+
+```{r}
+round(prop.table(table(fars$bac, fars$Y_missing), margin = 1), 2)
+```
+
+**[TODO]** Interpret: which groups have $P(R = 1 \mid \cdot)$ near 0 (e.g., "not tested"), with group sizes.
+
+**[TODO]** Same check for `inj_sev` (and race, see 2.7).
+
+## 2.7 MAR Justification
+
+### Y
+
+Let's look at Y first. Recall, Y indicator is for high toxicity drugs. What causes non-response of drug toxicity? The most obvious is person type. Y will be heavily missing for non-drivers involved in an accident. Next, we look at blood alcohol content. It is plausible that those who have already tested for alcohol, are usually not further tested for drugs. Additionally, lower toxicity drugs may have higher rates of missingness due to the fact that they are less likely to be abused, and have a lower outward facing effect, which in turn would be less tested. As long as we condition on `drugs`, indicator of suspected drug use, this should be MAR. Since the symptoms of alcohol and drug inebriation can be confounded, we also include `drinking`, suspected use of alcohol. Time related variables and injury severity are also reasonably related to both Y and its missingness.
+
+**[CITE]** Drivers already tested for alcohol are usually not tested further for drugs (NHTSA research note DOT HS 812 072 says this).
+
+**[CITE]** Lower-toxicity drugs are less likely to be tested because they have less outward effect.
+
+**[CHECK]** The second claim says missingness depends on $Y$ itself. Make explicit that the argument is that `drugs` is a mediator of $Y \to R$, so conditioning on it blocks that path, and that it is only MAR if `drugs` captures all the suspicion that leads to testing.
+
+### drugs and drinking
+
+Similarly, drugs and drinking are both plausibly MAR with respect to Y (toxicity) and BAC.
+
+**[TODO]** One or two sentences on *why* (what causes these to be not reported).
+
+### BAC
+
+BAC can clearly be missing at higher rates for lower BAC. This is also mediated via `drinking`, suspected alcohol use, and is plausibly MAR one we condition on it. Since those with severe injuries are more likely to be tested, and certain states (related to Y via regional drug markets and test panel results in different jurisdictions) mandate that dead individuals are tested while others do not (claim?), our conditioning set must include all three for plausible MAR.
+
+**[CHECK]** "Missing at higher rates for lower BAC" can't be seen directly in the data, since BAC is unobserved when missing. State what evidence supports it, or phrase it as a hypothesis.
+
+**[CITE]** State mandates for testing fatally injured drivers.
+
+**[CITE]** Regional drug markets and differences in test panels across jurisdictions.
+
+### Race
+
+When it comes to race, its missingness mechanism is entirely deterministic. Only those who died get their race recorded.
+
+This means that when imputing $L$, we largely only need to impute missing values for survivors. For race, MAR holds (approximately) because
+
+**[CHECK]** "when imputing $L$" should probably be "when imputing race". $L$ is complete.
+
+**[CITE]** FARS records race from death certificates for fatalities only (FARS Analytical User's Manual).
+
+$$
+P(R = 1 \mid \text{race}, \texttt{INJ\_SEV}) \approx \mathbb{1}\{\texttt{INJ\_SEV} = 4\}
+\quad \Longrightarrow \quad
+R \perp\!\!\!\perp \text{race} \mid \texttt{INJ\_SEV}.
+$$
+
+However, this means that nonresponse for race is a deterministic function of `INJ_SEV`. We are trying to predict
+
+$$
+P(\text{race} \mid \texttt{INJ\_SEV}, V)
+$$
+
+using `INJ_SEV` and other covariates $V$ for observations with $\texttt{INJ\_SEV} \neq 4$ (i.e., survivors). But such a model cannot be fit: an imputation model developed on $\texttt{INJ\_SEV} = 4$ (non-survivors, the observed values) cannot be estimated for survivors, because the two groups never overlap in `INJ_SEV`.
+
+Only the covariates $V$ enter the race model, and therefore all information contained in imputed values of race enters through auxiliaries already in our data — the same ones we would use to impute $Y$ anyway. We therefore drop race.
+
+### Alcohol test type
+
+Finally, non-response of the alcohol test type is plausiblu MAR based on the strictness of the jurisdiction, so state, and other location variables like urban and route.
+
+**[CHECK]** `test_type` is dropped in 2.5. Decide whether this paragraph is still needed.
+
+## 2.7 Plausible DAG
 
 ------------------------------------------------------------------------
 
-# 2. Exploratory Analysis
+# 3. Multiple Imputation
 
 ```{r}
-
+# imp <- futuremice(drivers, m = 20, maxit = 10, seed = 1, printFlag = TRUE)
 ```
+
+**[TODO]** Run the imputation. Section 4 needs `imp`.
+
+**[CHECK]** The data object is `fars`, not `drivers`.
+
+**[TODO]** Drop `race`, `test_type`, `Y_missing`, and any other unused columns before imputing. `mice` uses every column in the data frame as a predictor by default.
+
+**[TODO]** Imputation diagnostics: `imp$loggedEvents`, convergence (`plot(imp)`).
 
 ------------------------------------------------------------------------
 
-# 3. Statistical Analysis
+# 4. Statistical Analysis
 
 ```{r}
 # --- one analysis: log-binomial Y ~ L, state-clustered SE ---
@@ -171,3 +314,19 @@ data.frame(
   fmi      = c(pooled$fmi, NA)
 ) |> print(digits = 3)
 ```
+
+**[CHECK]** `drivers` is used twice in this chunk (`nrow(drivers)`, `subset(drivers, ...)`). The data object is `fars`.
+
+**[TODO]** Interpret the results: MI vs. complete case.
+
+------------------------------------------------------------------------
+
+# 5. Sensitivity Analysis (MNAR)
+
+**[TODO]** Delta adjustment, with separate $\delta_0, \delta_1$ by $L$, and a tipping-point analysis.
+
+------------------------------------------------------------------------
+
+# 6. Limitations
+
+**[TODO]** Positivity for drivers with no alcohol test; race dropped; MAR untestable.

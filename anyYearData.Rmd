@@ -554,8 +554,8 @@ missNA <- function(df) {
   na_codes <- list(
     DRUGS      = c(8, 9),
     HISPANIC   = c(0, 99),
-    ALC_RES    = c(995, 996, 997, 998, 999),
-    ATST_TYP   = c(0, 95, 98, 99),
+    ALC_RES    = c(995, 997, 998, 999),
+    ATST_TYP   = c(95, 98, 99),
     ALC_STATUS = c(0, 8, 9),
     DRINKING   = c(8, 9),
     INJ_SEV    = 9,
