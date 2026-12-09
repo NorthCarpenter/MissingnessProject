@@ -63,7 +63,7 @@ fars <- read.csv("531 Project Data/crashes2023to2024.csv", row.names = NULL) |>
 
 ```{r}
 # check that all variables are factors if categorical, and sensical
-lapply(fars, function(x) sort(unique(x), na.last = TRUE))
+# lapply(fars, function(x) sort(unique(x), na.last = TRUE))
 ```
 
 ------------------------------------------------------------------------
@@ -103,41 +103,47 @@ Several auxiliary variables are themselves incomplete. Imputing them retains the
 ## 2.3 Missingness of Y by covariate level
 
 ```{r}
-# ---- Age: one standardized mean difference ----
-age_miss <- fars$age[fars$Y_missing]
-age_obs  <- fars$age[!fars$Y_missing]
-
-smd_age <- (mean(age_miss, na.rm = TRUE) - mean(age_obs, na.rm = TRUE)) /
-  sqrt((sd(age_miss, na.rm = TRUE)^2 + sd(age_obs, na.rm = TRUE)^2) / 2)
-round(smd_age, 2)
-
-# ---- Categorical: one SMD per level ----
-smd_table <- function(v) {
+smd_long <- function(v) {
   p <- prop.table(table(fars[[v]], fars$Y_missing), margin = 2)
   p_obs  <- p[, "FALSE"]
   p_miss <- p[, "TRUE"]
-  smd <- (p_miss - p_obs) / sqrt((p_miss * (1 - p_miss) + p_obs * (1 - p_obs)) / 2)
-  round(cbind(observed = p_obs, missing = p_miss, smd = smd), 2)
+  data.frame(variable = v,
+             level    = rownames(p),
+             observed = p_obs,
+             missing  = p_miss,
+             smd      = (p_miss - p_obs) /
+               sqrt((p_miss * (1 - p_miss) + p_obs * (1 - p_obs)) / 2))
 }
 
-cat_vars <- c("inj_sev", "drugs", "drinking", "test_type", "male", "urban",
-              "route", "weather", "timeday", "year", "bac")
+smd_all <- do.call(rbind, lapply(cat_vars, smd_long))
+rownames(smd_all) <- NULL
 
-for (v in cat_vars) {
-  print(v)
-  print(smd_table(v))
-}
+# max SMD per variable
+smd_all %>%
+  group_by(variable) %>%
+  summarise(max_abs_smd = round(max(abs(smd), na.rm = TRUE), 2)) %>%
+  add_row(variable = "age", max_abs_smd = round(abs(smd_age), 2)) %>%
+  arrange(desc(max_abs_smd)) %>%
+  knitr::kable()
 ```
 
-**[TODO]** Interpret the SMDs (which variables have $|\text{SMD}| > 0.2$, and in which direction).
+For each auxiliary variable $A$, we compute the standardized mean difference (SMD) between drivers with $Y$ missing ($R = 0$) and $Y$ observed ($R = 1$). For each level $a$,
 
-**[TODO]** Optional: repeat within each level of `L`.
+$$
+\text{SMD}_a = \frac{P(A = a \mid R = 0) - P(A = a \mid R = 1)}{\sqrt{\big[p_0(1 - p_0) + p_1(1 - p_1)\big]/2}},
+$$
+
+where $p_r = P(A = a \mid R = r)$. An SMD measures the association between $A$ and missingness, $A \not\perp R$; it says nothing about the association between $A$ and $Y$. Following Cohen's (1988) benchmark for a small effect, we treat $|\text{SMD}| > 0.2$ as a meaningful difference.
+
+`inj_sev`, `bac`, `drugs`, `drinking`, and `male` have levels with $|\text{SMD}| > 0.2$, so they are associated with whether $Y$ is observed. (`test_type` also exceeds this threshold but is nearly identical to `bac` and is dropped; see Section 2.5.) These are marginal associations. Because the imputation model conditions on all of these variables jointly, some associations may weaken once the other variables are taken into account. In addition, the SMDs for `drugs`, `drinking`, and `bac` are computed only among drivers with those variables observed.
+
+An association with $R$ alone does not make a variable a useful auxiliary. Conditioning on $A$ reduces bias only if $A$ is related to both $R$ and $Y$, so that leaving it out would leave $Y$ dependent on $R$ (MNAR by omission). Generally, we will follow an inclusive strategy, because adding auxiliary variables rarely harms and can reduce bias and improve precision.
 
 ## Missingness of Y by state
 
 ```{r}
 state_miss <- fars %>%
-  group_by(state, L) %>%
+  group_by(state) %>%
   summarise(n = n(),
             pct_missing = round(100 * mean(Y_missing), 1)) %>%
   arrange(pct_missing)
@@ -150,17 +156,13 @@ head(state_miss, 5)
 tail(state_miss, 5)
 
 # Optional: one dot per state
-ggplot(state_miss, aes(x = pct_missing, y = reorder(state, pct_missing), colour = L)) +
+ggplot(state_miss, aes(x = pct_missing, y = reorder(state, pct_missing))) +
   geom_point() +
   labs(x = "% with Y missing", y = "State")
 
 ```
 
-As suspected, we see that missingness of Y varies greatly by state, indicating different drug markets or survey response strictness. In particular, Montana (31), has the lowest rate of missingness of Y due to a statewide testing system, and frequently. test surviving drivers, while Nebraska (30) has a decentralized coroner system and does not frequently test survivors (claim?).
-
-**[CHECK]** FIPS codes: 30 = Montana, 31 = Nebraska. The numbers in the paragraph appear swapped.
-
-**[CITE]** Montana's statewide testing system and testing of surviving drivers; Nebraska's decentralized coroner system.
+The proportion of drivers with $Y$ missing varies widely across states, from 35.9% to 98% (Figure \_\_). This most likely reflects differences in state testing and reporting practices rather than differences in drug use. For example, Montana (FIPS 30) has the lowest rate of missingness, which may reflect a statewide testing system that frequently tests surviving drivers **[CITE]**, whereas Nebraska (FIPS 31) has a decentralized coroner system and rarely tests survivors **[CITE]**. Because missingness depends strongly on state, we include `state` in the imputation model.
 
 ## 2.5 Influx and outflux
 
@@ -176,13 +178,11 @@ round(fl[c("Y", "inj_sev", "drugs", "drinking", "bac", "male", "age", "state"), 
 round(100 * colMeans(!is.na(fars[fars$Y_missing, high_smd[-1]])), 1)
 ```
 
-We look at the influx and outflux for the variables with \|SMD\|\>0.2. Notice, Y has a high influx, which indicates it has high imputability... (finish)
+Influx and outflux describe how each variable's missing data connect to the observed data in the other variables. For variable $j$, influx is the number of variable pairs $(j, k)$, summed over rows, in which $j$ is missing and $k$ is observed, divided by the total number of observed cells. Outflux is the number of pairs in which $j$ is observed and $k$ is missing, divided by the total number of missing cells. For two variables with the same proportion missing, the one with higher influx is better connected to the observed data and may be easier to impute, while variables with higher outflux are more useful for imputing others. Both are computed relative to all variables in the imputation model, and we report them for the variables with $|\text{SMD}| > 0.2$.
 
-**[TODO]** Finish this paragraph.
+$Y$ has the highest influx ([\_\_]), which largely reflects its high proportion missing: its missing values are surrounded by observed values of the other variables, which the imputation model can draw on. Among the auxiliary variables, `inj_sev`, `bac`, `male`, and `age` have outflux near 1 and are observed for [\_\_]%–[\_\_]% of drivers with $Y$ missing. `drugs` and `drinking` have lower outflux ([\_\_] and [\_\_]) and are observed for only [\_\_]% and [\_\_]% of drivers with $Y$ missing. Although they are strongly associated with the missingness of $Y$ (Section 2.3), they can contribute to the imputation of $Y$ only where they are observed. For the remaining drivers, the plausibility of MAR rests on the other auxiliary variables.
 
-We drop the test_type because it is highly collinear with bac!
-
-**[TODO]** Point to the evidence (the `test_type` and `bac` rows of the SMD table in 2.3).
+We drop `test_type` because it is nearly redundant with `bac`. The "not tested" category of `bac` is defined directly from `test_type == 0`, so the two variables coincide by construction.
 
 ## 2.6 Positivity
 
