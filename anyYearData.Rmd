@@ -255,6 +255,17 @@ addHispanicOrigin <- function(df, lookup = hisp_lookup)
 ```{r More dangerous than weed?}
 # Majoirty Vote Helper
 majority_vote <- function(..., min_votes = 2) {
+    # Takes the majority rating across several raters, row by row
+    # ==============================================================================
+    # Inputs
+    # - ...:       two or more equal length vectors of ratings, one per rater
+    # - min_votes: minimum number of non-missing ratings needed to decide a row
+    #              (default 2)
+    # Outputs
+    # - character vector with one value per row: the most common rating, or NA if
+    #   there are fewer than min_votes ratings or the top ratings are tied
+
+    # Character or numeric matrix of ratings, rows x raters
     votes <- cbind(...)
     apply(votes, 1, function(v) {
       v <- v[!is.na(v)]
@@ -267,6 +278,20 @@ majority_vote <- function(..., min_votes = 2) {
 
 weedDanger <- function()
 {
+  # Builds a drug lookup table from the majority vote of three AI classifications
+  # ==============================================================================
+  # Inputs
+  # - none as arguments; reads three CSV files from the "Rating Data" folder
+  #   (Claude, Gemini, and GPT-6 classifications), each with the drug name in
+  #   column x
+  # Outputs
+  # - data frame with three columns:
+  #     drug_name             : name of the drug
+  #     danger_majority       : majority rating of whether the drug is more
+  #                             dangerous than marijuana, NA if undecided or if
+  #                             the name is a missing data label
+  #     recreational_majority : majority rating of whether the drug is
+  #                             recreational, NA if undecided
   claud_class <- read.csv(
     "Rating Data/Unique_Drugs2023to2024_classified_claud.csv"
   )

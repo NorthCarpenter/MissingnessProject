@@ -1,0 +1,114 @@
+---
+title: "Agreement"
+author: "North C"
+date: "2026-12-13"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(irr)
+```
+
+# Constructing Agreement Data set
+This agreement function is pulled directly from 'anyYearData.Rmd'. 'weedDanger'
+is changed to not drop any columns for the purposes of the agreement analysis.
+
+```{r Constructing Agreement Data Set}
+# Majoirty Vote Helper
+majority_vote <- function(..., min_votes = 2) {
+    # Takes the majority rating across several raters, row by row
+    # ==============================================================================
+    # Inputs
+    # - ...:       two or more equal length vectors of ratings, one per rater
+    # - min_votes: minimum number of non-missing ratings needed to decide a row
+    #              (default 2)
+    # Outputs
+    # - character vector with one value per row: the most common rating, or NA if
+    #   there are fewer than min_votes ratings or the top ratings are tied
+
+    # Character or numeric matrix of ratings, rows x raters
+    votes <- cbind(...)
+    apply(votes, 1, function(v) {
+      v <- v[!is.na(v)]
+      if (length(v) < min_votes) return(NA_character_)
+      tab <- table(v)
+      top <- names(tab)[tab == max(tab)]
+      if (length(top) == 1) top else NA_character_  # tie -> NA
+    })
+}
+
+weedDanger <- function()
+{
+  # Builds a drug lookup table from the majority vote of three AI classifications
+  # ==============================================================================
+  # Inputs
+  # - none as arguments; reads three CSV files from the "Rating Data" folder
+  #   (Claude, Gemini, and GPT-6 classifications), each with the drug name in
+  #   column x
+  # Outputs
+  # - data frame with three columns:
+  #     drug_name             : name of the drug
+  #     danger_majority       : majority rating of whether the drug is more
+  #                             dangerous than marijuana, NA if undecided or if
+  #                             the name is a missing data label
+  #     recreational_majority : majority rating of whether the drug is
+  #                             recreational, NA if undecided
+  claud_class <- read.csv(
+    "Rating Data/Unique_Drugs2023to2024_classified_claud.csv"
+  )
+
+  gemini_class <- read.csv(
+    "Rating Data/Unique_Drugs2023to2024_classified_Gemini.csv"
+  )
+
+  chat_class <- read.csv(
+    "Rating Data/Unique_Drugs2023to2024_GPT-6_classified_chat.csv"
+  )
+  
+  # Missing Helper
+  miss_labels <- c("Not Reported",
+                   "Reported as Unknown if Tested for Drugs",
+                   "Test Not Given",
+                   "Tested for Drugs, Drugs Detected, Type Unknown/Positive",
+                   "Tested for Drugs, Results Unknown")
+
+  clasifides <- left_join(claud_class, gemini_class, by = "x")
+  clasifides <- left_join(clasifides, chat_class, by = "x")
+
+  clasifides <- clasifides |>
+    mutate(
+      recreational_majority = majority_vote(
+        Claude_recreational,
+        gemini_recreational,
+        GPT.6_recreational
+      ),
+
+      danger_majority = majority_vote(
+        Claude_more.dangerous.marajuana,
+        gemini_recreational_and_more.dangerous.marajuana,
+        GPT.6_more.dangerous.marajuana
+      )
+    ) |>
+    rename(drug_name = x) |>
+    mutate(danger_majority = ifelse(drug_name %in% miss_labels, NA,
+                                    danger_majority))
+
+  return(clasifides)
+}
+```
+
+# Analyse Agreement
+```{r Call Dataset}
+agreement <- weedDanger()
+only.ratings <- agreement %>% 
+  select(Claude_more.dangerous.marajuana, 
+         gemini_recreational_and_more.dangerous.marajuana, 
+         GPT.6_more.dangerous.marajuana)
+```
+
+```{r Compute Agreement Metrics}
+agree(only.ratings)
+kappam.fleiss(only.ratings, exact = TRUE, detail = TRUE)
+```

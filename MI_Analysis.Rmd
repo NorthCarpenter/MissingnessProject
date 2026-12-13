@@ -314,19 +314,3 @@ data.frame(
   fmi      = c(pooled$fmi, NA)
 ) |> print(digits = 3)
 ```
-
-**[CHECK]** `drivers` is used twice in this chunk (`nrow(drivers)`, `subset(drivers, ...)`). The data object is `fars`.
-
-**[TODO]** Interpret the results: MI vs. complete case.
-
-------------------------------------------------------------------------
-
-# 5. Sensitivity Analysis (MNAR)
-
-**[TODO]** Delta adjustment, with separate $\delta_0, \delta_1$ by $L$, and a tipping-point analysis.
-
-------------------------------------------------------------------------
-
-# 6. Limitations
-
-**[TODO]** Positivity for drivers with no alcohol test; race dropped; MAR untestable.
