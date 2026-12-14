@@ -161,5 +161,3 @@ getwd()   # the files are in the "figures" folder inside this location
 # Figure 1: state plot
 ggsave("state_missing.png", width = 6, height = 9)   # upload to Overleaf, include with \includegraphics
 ```
-
-------------------------------------------------------------------------
