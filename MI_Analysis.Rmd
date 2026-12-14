@@ -5,35 +5,12 @@ date: "`r Sys.Date()`"
 output: pdf_document
 ---
 
-```{=html}
-<!--
-EDITING MARKERS (delete this block when done)
-  **[TODO]**   = section or step still to write / run
-  **[CITE]**   = claim that needs a citation or evidence
-  **[CHECK]**  = possible error or inconsistency to verify
--->
-```
-
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(sandwich)
 library(mice)
 library(tidyverse)
 ```
-
-# Goal
-
-Estimate $$
-\psi = \frac{P(Y = 1 \mid L = 1)}{P(Y = 1 \mid L = 0)}
-$$
-
-with multiple imputation by chained equations (FCS, `mice`), assuming the drug-test results are MAR given the variables in the imputation model:
-
-$$
-P(R = 1 \mid Y, V) = P(R = 1 \mid V).
-$$
-
-------------------------------------------------------------------------
 
 # 1. Data Cleaning
 
@@ -96,10 +73,6 @@ round(100 * mean(complete.cases(fars[imp_vars])), 1)
 round(100 * mean(complete.cases(fars[c("Y", "L")])), 1)
 ```
 
-Table 1 reports the proportion of missing values for each variable. The outcome $Y$ has the most missingness: 72.2% of observations have no drug-test result. Several auxiliary variables are also heavily missing, most notably **`drugs`** (61.5%), `drinking` (52.8%)**,** and **`bac`** (17.1%). All remaining variables are under 5% missing (they will still be imputed, but do not need carefully specified imputation models). Only 12.6% of rows are observed on every variable, and a complete-case analysis of `Y~L` would still discard most of the sample.
-
-Several auxiliary variables are themselves incomplete. Imputing them retains these rows, but an imputed auxiliary adds no information beyond the variables used to impute it. An auxiliary therefore strengthens the plausibility of the MAR assumption for $Y$ only among drivers for whom it is observed. Table \_\_ (Section 2.5) reports the proportion of drivers with $Y$ missing who have each auxiliary observed. Where a key auxiliary such as drugs is missing, the plausibility of MAR rests on the remaining variables. We therefore select auxiliary variables based on both their association with the missingness of $Y$ (Section 2.3) and their availability among rows with $Y$ missing (Section 2.5).
-
 ## 2.3 Missingness of Y by covariate level
 
 ```{r}
@@ -117,6 +90,7 @@ smd_long <- function(v) {
 
 smd_all <- do.call(rbind, lapply(cat_vars, smd_long))
 rownames(smd_all) <- NULL
+smd_all
 
 # max SMD per variable
 smd_all %>%
@@ -126,18 +100,6 @@ smd_all %>%
   arrange(desc(max_abs_smd)) %>%
   knitr::kable()
 ```
-
-For each auxiliary variable $A$, we compute the standardized mean difference (SMD) between drivers with $Y$ missing ($R = 0$) and $Y$ observed ($R = 1$). For each level $a$,
-
-$$
-\text{SMD}_a = \frac{P(A = a \mid R = 0) - P(A = a \mid R = 1)}{\sqrt{\big[p_0(1 - p_0) + p_1(1 - p_1)\big]/2}},
-$$
-
-where $p_r = P(A = a \mid R = r)$. An SMD measures the association between $A$ and missingness, $A \not\perp R$; it says nothing about the association between $A$ and $Y$. Following Cohen's (1988) benchmark for a small effect, we treat $|\text{SMD}| > 0.2$ as a meaningful difference.
-
-`inj_sev`, `bac`, `drugs`, `drinking`, and `male` have levels with $|\text{SMD}| > 0.2$, so they are associated with whether $Y$ is observed. (`test_type` also exceeds this threshold but is nearly identical to `bac` and is dropped; see Section 2.5.) These are marginal associations. Because the imputation model conditions on all of these variables jointly, some associations may weaken once the other variables are taken into account. In addition, the SMDs for `drugs`, `drinking`, and `bac` are computed only among drivers with those variables observed.
-
-An association with $R$ alone does not make a variable a useful auxiliary. Conditioning on $A$ reduces bias only if $A$ is related to both $R$ and $Y$, so that leaving it out would leave $Y$ dependent on $R$ (MNAR by omission). Generally, we will follow an inclusive strategy, because adding auxiliary variables rarely harms and can reduce bias and improve precision.
 
 ## Missingness of Y by state
 
@@ -155,178 +117,49 @@ summary(state_miss$pct_missing)
 head(state_miss, 5)
 tail(state_miss, 5)
 
-# Optional: one dot per state
 ggplot(state_miss, aes(x = pct_missing, y = reorder(state, pct_missing))) +
   geom_point() +
   labs(x = "% with Y missing", y = "State")
-
 ```
-
-The proportion of drivers with $Y$ missing varies widely across states, from 35.9% to 98% (Figure \_\_). This most likely reflects differences in state testing and reporting practices rather than differences in drug use. For example, Montana (FIPS 30) has the lowest rate of missingness, which may reflect a statewide testing system that frequently tests surviving drivers **[CITE]**, whereas Nebraska (FIPS 31) has a decentralized coroner system and rarely tests survivors **[CITE]**. Because missingness depends strongly on state, we include `state` in the imputation model.
-
-## 2.5 Influx and outflux
-
-```{r}
-imp_vars <- c("Y", "L", "age", "inj_sev", "drugs", "drinking", "bac", "male",
-              "urban", "route", "weather", "timeday", "year", "state")
-
-fl <- flux(fars[imp_vars])
-round(fl[c("Y", "inj_sev", "drugs", "drinking", "bac", "male", "age", "state"), ], 2)
-
-# Simpler, Y-specific version: % observed among drivers missing Y
-# [CHECK] `high_smd` is not defined anywhere in this file
-round(100 * colMeans(!is.na(fars[fars$Y_missing, high_smd[-1]])), 1)
-```
-
-Influx and outflux describe how each variable's missing data connect to the observed data in the other variables. For variable $j$, influx is the number of variable pairs $(j, k)$, summed over rows, in which $j$ is missing and $k$ is observed, divided by the total number of observed cells. Outflux is the number of pairs in which $j$ is observed and $k$ is missing, divided by the total number of missing cells. For two variables with the same proportion missing, the one with higher influx is better connected to the observed data and may be easier to impute, while variables with higher outflux are more useful for imputing others. Both are computed relative to all variables in the imputation model, and we report them for the variables with $|\text{SMD}| > 0.2$.
-
-$Y$ has the highest influx ([\_\_]), which largely reflects its high proportion missing: its missing values are surrounded by observed values of the other variables, which the imputation model can draw on. Among the auxiliary variables, `inj_sev`, `bac`, `male`, and `age` have outflux near 1 and are observed for [\_\_]%–[\_\_]% of drivers with $Y$ missing. `drugs` and `drinking` have lower outflux ([\_\_] and [\_\_]) and are observed for only [\_\_]% and [\_\_]% of drivers with $Y$ missing. Although they are strongly associated with the missingness of $Y$ (Section 2.3), they can contribute to the imputation of $Y$ only where they are observed. For the remaining drivers, the plausibility of MAR rests on the other auxiliary variables.
-
-We drop `test_type` because it is nearly redundant with `bac`. The "not tested" category of `bac` is defined directly from `test_type == 0`, so the two variables coincide by construction.
 
 ## 2.6 Positivity
 
 ```{r}
-round(prop.table(table(fars$bac, fars$Y_missing), margin = 1), 2)
+table(fars$bac, fars$Y_missing)
+table(fars$race, fars$Y_missing)
 ```
 
-**[TODO]** Interpret: which groups have $P(R = 1 \mid \cdot)$ near 0 (e.g., "not tested"), with group sizes.
-
-**[TODO]** Same check for `inj_sev` (and race, see 2.7).
-
-## 2.7 MAR Justification
-
-### Y
-
-Let's look at Y first. Recall, Y indicator is for high toxicity drugs. What causes non-response of drug toxicity? The most obvious is person type. Y will be heavily missing for non-drivers involved in an accident. Next, we look at blood alcohol content. It is plausible that those who have already tested for alcohol, are usually not further tested for drugs. Additionally, lower toxicity drugs may have higher rates of missingness due to the fact that they are less likely to be abused, and have a lower outward facing effect, which in turn would be less tested. As long as we condition on `drugs`, indicator of suspected drug use, this should be MAR. Since the symptoms of alcohol and drug inebriation can be confounded, we also include `drinking`, suspected use of alcohol. Time related variables and injury severity are also reasonably related to both Y and its missingness.
-
-**[CITE]** Drivers already tested for alcohol are usually not tested further for drugs (NHTSA research note DOT HS 812 072 says this).
-
-**[CITE]** Lower-toxicity drugs are less likely to be tested because they have less outward effect.
-
-**[CHECK]** The second claim says missingness depends on $Y$ itself. Make explicit that the argument is that `drugs` is a mediator of $Y \to R$, so conditioning on it blocks that path, and that it is only MAR if `drugs` captures all the suspicion that leads to testing.
-
-### drugs and drinking
-
-Similarly, drugs and drinking are both plausibly MAR with respect to Y (toxicity) and BAC.
-
-**[TODO]** One or two sentences on *why* (what causes these to be not reported).
-
-### BAC
-
-BAC can clearly be missing at higher rates for lower BAC. This is also mediated via `drinking`, suspected alcohol use, and is plausibly MAR one we condition on it. Since those with severe injuries are more likely to be tested, and certain states (related to Y via regional drug markets and test panel results in different jurisdictions) mandate that dead individuals are tested while others do not (claim?), our conditioning set must include all three for plausible MAR.
-
-**[CHECK]** "Missing at higher rates for lower BAC" can't be seen directly in the data, since BAC is unobserved when missing. State what evidence supports it, or phrase it as a hypothesis.
-
-**[CITE]** State mandates for testing fatally injured drivers.
-
-**[CITE]** Regional drug markets and differences in test panels across jurisdictions.
-
-### Race
-
-When it comes to race, its missingness mechanism is entirely deterministic. Only those who died get their race recorded.
-
-This means that when imputing $L$, we largely only need to impute missing values for survivors. For race, MAR holds (approximately) because
-
-**[CHECK]** "when imputing $L$" should probably be "when imputing race". $L$ is complete.
-
-**[CITE]** FARS records race from death certificates for fatalities only (FARS Analytical User's Manual).
-
-$$
-P(R = 1 \mid \text{race}, \texttt{INJ\_SEV}) \approx \mathbb{1}\{\texttt{INJ\_SEV} = 4\}
-\quad \Longrightarrow \quad
-R \perp\!\!\!\perp \text{race} \mid \texttt{INJ\_SEV}.
-$$
-
-However, this means that nonresponse for race is a deterministic function of `INJ_SEV`. We are trying to predict
-
-$$
-P(\text{race} \mid \texttt{INJ\_SEV}, V)
-$$
-
-using `INJ_SEV` and other covariates $V$ for observations with $\texttt{INJ\_SEV} \neq 4$ (i.e., survivors). But such a model cannot be fit: an imputation model developed on $\texttt{INJ\_SEV} = 4$ (non-survivors, the observed values) cannot be estimated for survivors, because the two groups never overlap in `INJ_SEV`.
-
-Only the covariates $V$ enter the race model, and therefore all information contained in imputed values of race enters through auxiliaries already in our data — the same ones we would use to impute $Y$ anyway. We therefore drop race.
-
-### Alcohol test type
-
-Finally, non-response of the alcohol test type is plausiblu MAR based on the strictness of the jurisdiction, so state, and other location variables like urban and route.
-
-**[CHECK]** `test_type` is dropped in 2.5. Decide whether this paragraph is still needed.
-
-## 2.7 Plausible DAG
-
-------------------------------------------------------------------------
-
-# 3. Multiple Imputation
+## 2.7 Table Print
 
 ```{r}
-# imp <- futuremice(drivers, m = 20, maxit = 10, seed = 1, printFlag = TRUE)
+dir.create("figures", showWarnings = FALSE)
+
+# Table 1: missingness per variable
+tab1 <- data.frame(pct_missing = round(100 * colMeans(is.na(fars[imp_vars])), 1)) |>
+  knitr::kable(format = "latex", booktabs = TRUE,
+               caption = "Percent missing by variable", label = "missing")
+writeLines(tab1, "figures/table1_missing.tex")
+
+# Table 2: max |SMD| per variable
+tab2 <- smd_all %>%
+  group_by(variable) %>%
+  summarise(max_abs_smd = round(max(abs(smd), na.rm = TRUE), 2)) %>%
+  add_row(variable = "age", max_abs_smd = round(abs(smd_age), 2)) %>%
+  arrange(desc(max_abs_smd)) %>%
+  knitr::kable(format = "latex", booktabs = TRUE,
+               caption = "Maximum absolute SMD by variable", label = "smd")
+writeLines(tab2, "figures/table2_smd.tex")
+
+# Table 3: positivity counts
+tab3 <- knitr::kable(table(fars$bac, fars$Y_missing), format = "latex", booktabs = TRUE,
+                     caption = "Y observed (FALSE) and missing (TRUE) by alcohol-test category",
+                     label = "positivity")
+writeLines(tab3, "figures/table3_positivity.tex")
+
+getwd()   # the files are in the "figures" folder inside this location
+
+# Figure 1: state plot
+ggsave("state_missing.png", width = 6, height = 9)   # upload to Overleaf, include with \includegraphics
 ```
 
-**[TODO]** Run the imputation. Section 4 needs `imp`.
-
-**[CHECK]** The data object is `fars`, not `drivers`.
-
-**[TODO]** Drop `race`, `test_type`, `Y_missing`, and any other unused columns before imputing. `mice` uses every column in the data frame as a predictor by default.
-
-**[TODO]** Imputation diagnostics: `imp$loggedEvents`, convergence (`plot(imp)`).
-
 ------------------------------------------------------------------------
-
-# 4. Statistical Analysis
-
-```{r}
-# --- one analysis: log-binomial Y ~ L, state-clustered SE ---
-fit_one <- function(d) {
-  d$Y <- as.integer(as.character(d$Y))          # factor -> 0/1
-  fit <- glm(Y ~ L, family = binomial(link = "log"), data = d)
-  c(est = unname(coef(fit)["L"]),               # log psi-hat
-    var = vcovCL(fit, cluster = ~ state)["L", "L"],
-    p1  = mean(d$Y[d$L == 1]),
-    p0  = mean(d$Y[d$L == 0]))
-}
-
-# --- run in each imputed dataset ---
-per_imp <- sapply(complete(imp, "all"), fit_one)
-round(t(per_imp), 4)                            # check: estimates should vary only a little
-
-# --- Rubin's rules on the log scale ---
-pooled <- pool.scalar(Q = per_imp["est", ], U = per_imp["var", ],
-                      n = nrow(drivers), k = 2)
-ci_mi <- pooled$qbar + c(-1, 1) * qt(0.975, pooled$df) * sqrt(pooled$t)
-p_mi  <- 2 * pt(-abs(pooled$qbar / sqrt(pooled$t)), pooled$df)
-
-# --- complete-case comparison ---
-cc    <- fit_one(subset(drivers, !is.na(Y)))
-ci_cc <- cc["est"] + c(-1, 1) * qnorm(0.975) * sqrt(cc["var"])
-p_cc  <- 2 * pnorm(-abs(cc["est"] / sqrt(cc["var"])))
-
-# --- results ---
-data.frame(
-  analysis = c("Multiple imputation", "Complete case"),
-  p1       = c(mean(per_imp["p1", ]), cc["p1"]),
-  p0       = c(mean(per_imp["p0", ]), cc["p0"]),
-  psi_hat  = exp(c(pooled$qbar, cc["est"])),
-  ci_lower = exp(c(ci_mi[1], ci_cc[1])),
-  ci_upper = exp(c(ci_mi[2], ci_cc[2])),
-  p_value  = c(p_mi, p_cc),
-  fmi      = c(pooled$fmi, NA)
-) |> print(digits = 3)
-```
-
-**[CHECK]** `drivers` is used twice in this chunk (`nrow(drivers)`, `subset(drivers, ...)`). The data object is `fars`.
-
-**[TODO]** Interpret the results: MI vs. complete case.
-
-------------------------------------------------------------------------
-
-# 5. Sensitivity Analysis (MNAR)
-
-**[TODO]** Delta adjustment, with separate $\delta_0, \delta_1$ by $L$, and a tipping-point analysis.
-
-------------------------------------------------------------------------
-
-# 6. Limitations
-
-**[TODO]** Positivity for drivers with no alcohol test; race dropped; MAR untestable.
